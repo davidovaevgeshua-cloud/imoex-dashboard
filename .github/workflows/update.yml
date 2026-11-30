@@ -1,9 +1,11 @@
 name: Update IMOEX Dashboard
 
 on:
-  # Ежедневно в 06:00 UTC = 09:00 MSK
+  # GitHub задерживает плановые запуски на часы, поэтому два слота:
+  # 06:17 UTC (09:17 МСК) и 16:47 UTC (19:47 МСК, после основной сессии)
   schedule:
-    - cron: '0 6 * * *'
+    - cron: '17 6 * * *'
+    - cron: '47 16 * * *'
   # Ручной запуск через GitHub UI
   workflow_dispatch:
   # При push в main тоже пересобираем (для проверки)
@@ -13,6 +15,7 @@ on:
       - 'scripts/**'
       - '.github/workflows/update.yml'
       - 'requirements.txt'
+      - 'certs/**'
 
 permissions:
   contents: write
@@ -39,6 +42,18 @@ jobs:
 
       - name: Install dependencies
         run: pip install -r requirements.txt
+
+      # С ноября 2026 iss.moex.com работает на сертификате НУЦ Минцифры (Russian
+      # Trusted Root CA), которого нет в certifi: запросы падали с CERTIFICATE_VERIFY_FAILED.
+      # Бандл = стандартные корни certifi + корни Минцифры; проверка TLS не отключается.
+      - name: Trust Russian Trusted Root CA
+        run: |
+          BUNDLE="$RUNNER_TEMP/ca-bundle.pem"
+          cat "$(python -c 'import certifi; print(certifi.where())')" > "$BUNDLE"
+          echo >> "$BUNDLE"
+          cat certs/russian_trusted_ca.pem >> "$BUNDLE"
+          echo "REQUESTS_CA_BUNDLE=$BUNDLE" >> "$GITHUB_ENV"
+          echo "SSL_CERT_FILE=$BUNDLE" >> "$GITHUB_ENV"
 
       - name: Run pipeline
         env:
