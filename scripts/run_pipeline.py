@@ -39,6 +39,7 @@ steps = [
     ("Refresh factors",       "refresh_factors.py"),
     ("Fetch Polymarket",      "fetch_polymarket2.py"),
     ("Fetch Kalshi",          "fetch_kalshi.py"),
+    ("Polymarket 12m CM",     "fetch_polymarket_cm.py"),
     ("Model IMOEX",           "model_imoex.py"),
     ("Backtest strategies",   "backtest.py"),
     ("Scenarios",             "scenarios2.py"),

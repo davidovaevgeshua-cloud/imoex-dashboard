@@ -1,195 +1,180 @@
 """
-Синтетический индекс «геополитический трек к деэскалации»:
-  - до 2026-05-08: Polymarket p (склеенный ряд ceasefire-рынков)
-  - с  2026-05-09: Kalshi p (KXZELENSKYPUTIN-29-VPUT)
+Геополитический фактор для модели IMOEX.
 
-Три версии стыковки:
-  1. RAW: просто конкатенация — видна «ступенька» на стыке
-  2. LEVEL-MATCH: сдвигаем Kalshi так, чтобы среднее последних 30 дней Kalshi
-     = среднему последних 30 дней Polymarket → плавный переход
-  3. Z-SCORE: нормируем каждый источник (mean=0, std=1), склеиваем — «относительный
-     трек» без привязки к абсолютной вероятности
+Основной ряд: Polymarket, вероятность перемирия в течение 12 месяцев
+(constant maturity, см. fetch_polymarket_cm.py) — один источник и одна шкала
+на всей истории с 07.2023, без склейки с Kalshi.
+Контроль: Kalshi KXZELENSKYPUTIN-29-VPUT, приведённый к 12-месячному
+эквиваленту при постоянной интенсивности (k12).
+
+Зависимость оценивается на НЕДЕЛЬНЫХ изменениях:
+    Δlog IMOEX = a + b1·ΔОФЗ5Y + b2·Δlog(Brent в руб.) + b3·Δp12 + e,  HAC(4)
+Уровни не используются: на уровнях корреляция ряда с IMOEX меняет знак
+между подпериодами (ложная регрессия трендов).
+
+Для сравнения считается прежняя версия (z-склейка Polymarket→Kalshi на 08.05.2026)
+и вне выборки: обучение до 31.12.2025, проверка на 2026 году.
+
+Выход:
+  synthetic_index.csv         — дневной ряд (p_synthetic_raw = p12)
+  synthetic_index_merged.csv  — недельная таблица для модели
+  geo_decomposition.csv       — накопленное разложение доходности IMOEX
+  model_extended.json         — коэффициенты и таблица сравнения
 """
-import pandas as pd
+import json
+import os
+
 import numpy as np
-from scipy import stats
-
-import os as _os
-WORKDIR = _os.environ.get("WORKDIR", "/home/user/workspace")
-
-# Загружаем ряды
-poly = pd.read_csv(f"{WORKDIR}/polymarket_ceasefire_series.csv", parse_dates=["date"])
-kalshi = pd.read_csv(f"{WORKDIR}/kalshi_KXZELENSKYPUTIN-29-VPUT.csv", parse_dates=["date"])
-factors = pd.read_csv(f"{WORKDIR}/imoex_factors.csv", parse_dates=["date"])
-model_out = pd.read_csv(f"{WORKDIR}/imoex_model_output.csv", parse_dates=["date"])
-
-poly = poly[["date", "p"]].rename(columns={"p": "p_raw"}).sort_values("date")
-kalshi = kalshi[["date", "p"]].rename(columns={"p": "p_raw"}).sort_values("date")
-
-# Точка сшивания — последняя дата Polymarket
-SPLICE = pd.Timestamp("2026-05-08")
-
-poly_pre  = poly[poly["date"] <= SPLICE].copy()
-kalshi_post = kalshi[kalshi["date"] > SPLICE].copy()
-
-print(f"Polymarket до склейки: {len(poly_pre)} дней, {poly_pre['date'].min().date()} → {poly_pre['date'].max().date()}")
-print(f"Kalshi после склейки:   {len(kalshi_post)} дней, {kalshi_post['date'].min().date()} → {kalshi_post['date'].max().date()}")
-
-# === Версия 1: RAW ===
-poly_pre["source"] = "polymarket"
-kalshi_post["source"] = "kalshi"
-raw = pd.concat([poly_pre, kalshi_post], ignore_index=True).sort_values("date").reset_index(drop=True)
-raw["p_synthetic_raw"] = raw["p_raw"]
-
-# === Версия 2: LEVEL-MATCH (сдвиг Kalshi по среднему уровня) ===
-# Берём последние 30 дней Polymarket ДО его резолюции (когда цена шла к 1)
-# и первые 30 дней Kalshi ПОСЛЕ склейки. Ищем сдвиг.
-# Проблема: Polymarket в последние дни спекулятивно рос к 1 (война формально
-# заканчивалась). Kalshi же считает "встречу" самостоятельно. Прямое выравнивание
-# по средним даст неверную картину. Лучше выравнивать по перекрытию:
-# Есть 111 дней, где оба ряда доступны. Возьмём медианный сдвиг за этот период.
-
-overlap = poly.merge(kalshi, on="date", suffixes=("_poly", "_kalshi"))
-if len(overlap) > 20:
-    shift = (overlap["p_raw_poly"] - overlap["p_raw_kalshi"]).median()
-    print(f"\nМедианный сдвиг Polymarket - Kalshi (на перекрытии {len(overlap)} дней): {shift:+.3f}")
-else:
-    shift = 0
-
-kalshi_shifted = kalshi_post.copy()
-kalshi_shifted["p_raw"] = kalshi_shifted["p_raw"] + shift
-poly_lm = poly_pre.copy()
-poly_lm["p_synthetic_lm"] = poly_lm["p_raw"]
-kalshi_lm = kalshi_shifted.copy()
-kalshi_lm["p_synthetic_lm"] = kalshi_lm["p_raw"].clip(0.001, 0.999)
-lm = pd.concat([poly_lm[["date","p_synthetic_lm","source"]], kalshi_lm[["date","p_synthetic_lm","source"]] if "source" in kalshi_lm else kalshi_lm.assign(source="kalshi")[["date","p_synthetic_lm","source"]]], ignore_index=True)
-
-# === Версия 3: Z-SCORE ===
-poly_z = poly_pre.copy()
-p_mean_poly = poly_pre["p_raw"].mean()
-p_std_poly = poly_pre["p_raw"].std()
-poly_z["p_synthetic_z"] = (poly_pre["p_raw"] - p_mean_poly) / p_std_poly
-
-# Для Kalshi берём z-score по КАЛШИ (не по poly)
-p_mean_kalshi = kalshi["p_raw"].mean()
-p_std_kalshi = kalshi["p_raw"].std()
-kalshi_z = kalshi_post.copy()
-kalshi_z["p_synthetic_z"] = (kalshi_post["p_raw"] - p_mean_kalshi) / p_std_kalshi
-
-z_series = pd.concat([poly_z[["date","p_synthetic_z","source"]], kalshi_z[["date","p_synthetic_z","source"]]], ignore_index=True)
-
-# === Собираем итоговый датафрейм ===
-synth = raw[["date","source","p_synthetic_raw"]].copy()
-synth = synth.merge(lm[["date","p_synthetic_lm"]], on="date", how="left")
-synth = synth.merge(z_series[["date","p_synthetic_z"]], on="date", how="left")
-
-print(f"\nСинтетический индекс: {len(synth)} дней, {synth['date'].min().date()} → {synth['date'].max().date()}")
-print(f"Polymarket days: {(synth['source']=='polymarket').sum()}, Kalshi days: {(synth['source']=='kalshi').sum()}")
-
-# Мерджим с IMOEX
-merged = factors.merge(synth, on="date", how="inner")
-merged = merged.merge(model_out[["date","deviation_A","deviation_B","fair_value_A"]], on="date", how="left")
-
-merged["log_imoex"] = np.log(merged["imoex"])
-merged["dp"] = merged["p_synthetic_raw"].diff()
-merged["dp_5d"] = merged["p_synthetic_raw"].diff(5)
-merged["dp_20d"] = merged["p_synthetic_raw"].diff(20)
-merged["r_imoex"] = merged["log_imoex"].diff()
-merged["r_imoex_5d"] = merged["imoex"].pct_change(5)
-merged["r_imoex_20d"] = merged["imoex"].pct_change(20)
-
-print(f"\nМердж с IMOEX: {len(merged)} дней")
-
-# === Корреляции с 3 версиями стыковки ===
-print("\n" + "="*80)
-print("КОРРЕЛЯЦИИ синтетический индекс vs IMOEX")
-print("="*80)
-
-for col, label in [("p_synthetic_raw","RAW"), ("p_synthetic_lm","LEVEL-MATCH"), ("p_synthetic_z","Z-SCORE")]:
-    print(f"\n--- Версия {label} ---")
-    for yn, y in [("log(IMOEX)", merged["log_imoex"]),
-                   ("deviation_A", merged["deviation_A"]),
-                   ("ОФЗ 5Y", merged["ofz5y"]),
-                   ("USDRUB", merged["usdrub"])]:
-        x = merged[col]
-        mask = x.notna() & y.notna()
-        if mask.sum() < 20: continue
-        pear = stats.pearsonr(x[mask], y[mask])
-        spear = stats.spearmanr(x[mask], y[mask])
-        print(f"  vs {yn:<15}: Pearson {pear.statistic:+.3f} (p={pear.pvalue:.1e}), Spearman {spear.statistic:+.3f}, n={mask.sum()}")
-
-print("\n--- Изменения (RAW, наиболее интерпретируемо) ---")
-for xn, x, yn, y in [
-    ("Δp 1d",  merged["dp"],    "Δlog(IMOEX)",  merged["r_imoex"]),
-    ("Δp 5d",  merged["dp_5d"], "IMOEX 5d ret", merged["r_imoex_5d"]),
-    ("Δp 20d", merged["dp_20d"],"IMOEX 20d ret", merged["r_imoex_20d"]),
-]:
-    mask = x.notna() & y.notna()
-    pear = stats.pearsonr(x[mask], y[mask])
-    print(f"  {xn:<8} vs {yn:<15}: Pearson {pear.statistic:+.3f} (p={pear.pvalue:.1e}), n={mask.sum()}")
-
-# === Регрессия ===
-print("\n" + "="*80)
-print("РЕГРЕССИЯ: log(IMOEX) ~ log(oil) + ofz + p_synthetic")
-print("="*80)
+import pandas as pd
 import statsmodels.api as sm
 
-for col, label in [("p_synthetic_raw","RAW"), ("p_synthetic_lm","LEVEL-MATCH"), ("p_synthetic_z","Z-SCORE")]:
-    sub = merged.dropna(subset=["log_imoex","brent_rub_ma3m","ofz5y",col]).copy()
-    sub["log_oil"] = np.log(sub["brent_rub_ma3m"])
-    X_base = sm.add_constant(sub[["log_oil","ofz5y"]])
-    X_ext  = sm.add_constant(sub[["log_oil","ofz5y",col]])
-    y = sub["log_imoex"]
-    m_base = sm.OLS(y, X_base).fit(cov_type="HAC", cov_kwds={"maxlags":20})
-    m_ext  = sm.OLS(y, X_ext).fit(cov_type="HAC", cov_kwds={"maxlags":20})
-    print(f"\n{label}: Base R²={m_base.rsquared:.4f}  →  +factor R²={m_ext.rsquared:.4f}  (Δ={m_ext.rsquared-m_base.rsquared:+.4f}), n={int(m_ext.nobs)}")
-    for pn, c, se, t, pv in zip(m_ext.params.index, m_ext.params.values, m_ext.bse.values, m_ext.tvalues.values, m_ext.pvalues.values):
-        print(f"  {pn:<20} = {c:+.4f} (SE={se:.4f}, t={t:+.2f}, p={pv:.3f})")
+WORKDIR = os.environ.get("WORKDIR", "/home/user/workspace")
+SPLICE = pd.Timestamp("2026-05-08")
+START = pd.Timestamp("2023-07-13")
+OOS_SPLIT = pd.Timestamp("2025-12-31")
+DECOMP_START = pd.Timestamp("2025-01-01")
+KALSHI_START = pd.Timestamp("2025-10-19")   # до этой даты сделок почти нет
+KALSHI_END = pd.Timestamp("2029-01-20")
 
-# === Обновлённая fair value с учётом синтетического индекса ===
-print("\n" + "="*80)
-print("FAIR VALUE с учётом синтетического индекса (сегодня)")
-print("="*80)
+f = pd.read_csv(f"{WORKDIR}/imoex_factors.csv", parse_dates=["date"]).set_index("date")
+cm = pd.read_csv(f"{WORKDIR}/polymarket_cm12.csv", parse_dates=["date"]).set_index("date")
+k = pd.read_csv(f"{WORKDIR}/kalshi_KXZELENSKYPUTIN-29-VPUT.csv", parse_dates=["date"]).set_index("date")
+poly_old = pd.read_csv(f"{WORKDIR}/polymarket_ceasefire_series.csv", parse_dates=["date"]).set_index("date")
 
-# Берём модель RAW (легче интерпретировать), считаем расширенный fair value
-sub = merged.dropna(subset=["log_imoex","brent_rub_ma3m","ofz5y","p_synthetic_raw"]).copy()
-sub["log_oil"] = np.log(sub["brent_rub_ma3m"])
-X = sm.add_constant(sub[["log_oil","ofz5y","p_synthetic_raw"]])
-y = sub["log_imoex"]
-m_ext = sm.OLS(y, X).fit(cov_type="HAC", cov_kwds={"maxlags":20})
+# --- Kalshi → 12-месячный эквивалент
+T = (KALSHI_END - k.index).days / 365.25
+k["k12"] = 1 - np.exp(np.log(1 - k["p"].clip(upper=0.99)) / T)
+k = k[k.index >= KALSHI_START]
 
-# Прогноз fair value с новым фактором для всех дат
-all_dates = merged.dropna(subset=["brent_rub_ma3m","ofz5y","p_synthetic_raw"]).copy()
-all_dates["log_oil"] = np.log(all_dates["brent_rub_ma3m"])
-X_all = sm.add_constant(all_dates[["log_oil","ofz5y","p_synthetic_raw"]])
-X_all = X_all[X.columns]  # совпадение порядка
-all_dates["log_fair_ext"] = X_all @ m_ext.params
-all_dates["fair_ext"] = np.exp(all_dates["log_fair_ext"])
-all_dates["dev_ext"] = all_dates["imoex"] / all_dates["fair_ext"] - 1
+# --- Прежняя версия: z-склейка (для сравнения)
+po = poly_old.loc[poly_old.index <= SPLICE, "p"]
+kp = k.loc[k.index > SPLICE, "p"]
+k_all = pd.read_csv(f"{WORKDIR}/kalshi_KXZELENSKYPUTIN-29-VPUT.csv", parse_dates=["date"]).set_index("date")["p"]
+z_old = pd.concat([(po - po.mean()) / po.std(), (kp - k_all.mean()) / k_all.std()])
 
-last = all_dates.iloc[-1]
-print(f"\nНа {last['date'].date()}:")
-print(f"  IMOEX факт: {last['imoex']:,.2f}")
-print(f"  Fair value (модель A базовая): {last['fair_value_A']:,.2f}, откл {(last['imoex']/last['fair_value_A']-1)*100:+.2f}%")
-print(f"  Fair value (модель + синт.):   {last['fair_ext']:,.2f}, откл {last['dev_ext']*100:+.2f}%")
-print(f"  Синтетический индекс сегодня: {last['p_synthetic_raw']:.3f} (источник: {last['source']})")
+# --- Дневной ряд
+synth = pd.DataFrame({"p_synthetic_raw": cm["p12"], "n_mkts": cm["n_mkts"], "gen": cm["gen"]})
+synth["source"] = "polymarket"
+synth["p_synthetic_z"] = (synth["p_synthetic_raw"] - synth["p_synthetic_raw"].mean()) / synth["p_synthetic_raw"].std()
+synth = synth.join(k["k12"], how="outer")
+synth.index.name = "date"
+synth.reset_index().to_csv(f"{WORKDIR}/synthetic_index.csv", index=False)
 
-# Сохраняем
-merged.to_csv(f"{WORKDIR}/synthetic_index_merged.csv", index=False)
-synth.to_csv(f"{WORKDIR}/synthetic_index.csv", index=False)
-all_dates[["date","source","p_synthetic_raw","imoex","fair_value_A","fair_ext","dev_ext"]].to_csv(
-    f"{WORKDIR}/fair_value_extended.csv", index=False)
+# --- Недельная таблица
+d = f[["imoex", "ofz5y", "brent_rub", "usdrub"]].join(
+    [synth["p_synthetic_raw"].rename("p12"), synth["k12"], z_old.rename("z_old")], how="left")
+d[["p12", "k12", "z_old"]] = d[["p12", "k12", "z_old"]].ffill(limit=7)
+d = d[d.index >= START].dropna(subset=["imoex", "ofz5y", "brent_rub"])
+w = d.resample("W-FRI").last()
+# метка недели = последняя фактическая дата торгов внутри недели
+w.index = pd.DatetimeIndex(d["imoex"].resample("W-FRI").apply(lambda x: x.index.max()).values)
+w = w[w.index.notna()]
+w.index.name = "date"
+w["r"] = np.log(w["imoex"]).diff()
+w["dofz"] = w["ofz5y"].diff()
+w["doil"] = np.log(w["brent_rub"]).diff()
+for c in ["p12", "k12", "z_old"]:
+    w["d_" + c] = w[c].diff()
+w = w.iloc[1:]
+w.reset_index().to_csv(f"{WORKDIR}/synthetic_index_merged.csv", index=False)
 
-# Финальная сводка коэффициентов расширенной модели
-coefs = {name: {"value": float(m_ext.params[name]), "se": float(m_ext.bse[name]),
-                "t": float(m_ext.tvalues[name]), "p": float(m_ext.pvalues[name])}
-         for name in m_ext.params.index}
-import json
-with open(f"{WORKDIR}/model_extended.json","w") as f:
-    json.dump({
-        "coefficients": coefs,
-        "r_squared": float(m_ext.rsquared),
-        "adj_r_squared": float(m_ext.rsquared_adj),
-        "n_obs": int(m_ext.nobs),
-    }, f, indent=2)
-print("\nСохранено: synthetic_index.csv, synthetic_index_merged.csv, fair_value_extended.csv, model_extended.json")
+BASE = ["dofz", "doil"]
+
+
+def fit(sub, x=None):
+    cols = BASE + ([x] if x else [])
+    s = sub.dropna(subset=["r"] + cols)
+    base = sm.OLS(s["r"], sm.add_constant(s[BASE])).fit()
+    if not x:
+        return base, s, None
+    m = sm.OLS(s["r"], sm.add_constant(s[cols])).fit(cov_type="HAC", cov_kwds={"maxlags": 4})
+    return m, s, base
+
+
+def oos(x):
+    cols = BASE + ([x] if x else [])
+    tr = w[w.index <= OOS_SPLIT].dropna(subset=["r"] + cols)
+    te = w[w.index > OOS_SPLIT].dropna(subset=["r"] + cols)
+    m = sm.OLS(tr["r"], sm.add_constant(tr[cols])).fit()
+    pr = m.predict(sm.add_constant(te[cols], has_constant="add"))
+    sse = ((te["r"] - pr) ** 2).sum()
+    sst = ((te["r"] - te["r"].mean()) ** 2).sum()
+    return 1 - sse / sst, len(te)
+
+
+KWIN = w[w.index >= KALSHI_START].dropna(subset=["d_k12", "d_p12"])
+rows = []
+for key, label, x, sub in [
+    ("base", "Без геофактора (ОФЗ + нефть)", None, w),
+    ("z_old", "Прежняя: z-склейка Polymarket→Kalshi", "d_z_old", w),
+    ("p12", "Новая: Polymarket, 12 мес. (constant maturity)", "d_p12", w),
+    ("k12", "Контроль: Kalshi, 12 мес.-экв. (с 19.10.2025)", "d_k12", KWIN),
+    ("p12_kwin", "Новая на окне Kalshi (с 19.10.2025)", "d_p12", KWIN),
+]:
+    m, s, base = fit(sub, x)
+    r2_oos, n_oos = oos(x) if key in ("base", "z_old", "p12") else (None, None)
+    rows.append({
+        "key": key, "label": label,
+        "n": int(m.nobs),
+        "period": f"{s.index.min():%d.%m.%Y}–{s.index.max():%d.%m.%Y}",
+        "corr": float(s["r"].corr(s[x])) if x else None,
+        "beta": float(m.params[x]) if x else None,
+        "t": float(m.tvalues[x]) if x else None,
+        "r2": float(m.rsquared),
+        "r2_base": float(base.rsquared) if base is not None else float(m.rsquared),
+        "r2_oos_2026": float(r2_oos) if r2_oos is not None else None,
+        "n_oos": n_oos,
+    })
+    if x:
+        print(f"{label:<50} n={int(m.nobs):3} corr={rows[-1]['corr']:+.2f} t={rows[-1]['t']:+.2f} "
+              f"R² {rows[-1]['r2_base']:.3f}→{rows[-1]['r2']:.3f}"
+              + (f"  OOS-2026 R²={r2_oos:.3f}" if r2_oos is not None else ""))
+    else:
+        print(f"{label:<50} n={int(m.nobs):3} R²={m.rsquared:.3f}  OOS-2026 R²={r2_oos:.3f}")
+
+# Стабильность по годам (новая версия)
+by_year = []
+for y in sorted(set(w.index.year)):
+    sub = w[w.index.year == y]
+    m, s, base = fit(sub, "d_p12")
+    if m.nobs < 20:
+        continue
+    by_year.append({"year": int(y), "n": int(m.nobs), "corr": float(s["r"].corr(s["d_p12"])),
+                    "beta": float(m.params["d_p12"]), "t": float(m.tvalues["d_p12"])})
+
+# --- Итоговая модель и разложение
+main_m, main_s, _ = fit(w, "d_p12")
+p = main_m.params
+dec = main_s[main_s.index >= DECOMP_START].copy()
+dec["c_ofz"] = p["dofz"] * dec["dofz"]
+dec["c_oil"] = p["doil"] * dec["doil"]
+dec["c_geo"] = p["d_p12"] * dec["d_p12"]
+dec["c_other"] = dec["r"] - dec["c_ofz"] - dec["c_oil"] - dec["c_geo"]
+cum = dec[["r", "c_ofz", "c_oil", "c_geo", "c_other"]].cumsum()
+cum = np.expm1(cum) * 100   # накопленный вклад, % (в лог-масштабе, переведён в %)
+cum["p12"] = dec["p12"] * 100
+cum.index.name = "date"
+cum.reset_index().to_csv(f"{WORKDIR}/geo_decomposition.csv", index=False)
+
+last = synth.dropna(subset=["p_synthetic_raw"]).iloc[-1]
+last_k = synth.dropna(subset=["k12"]).iloc[-1]
+p12_4w = w["p12"].iloc[-1] - w["p12"].iloc[-5]
+out = {
+    "spec": "Δlog IMOEX ~ ΔОФЗ5Y + Δlog(Brent, руб.) + Δp12, недельные данные, HAC(4)",
+    "coefficients": {n: {"value": float(main_m.params[n]), "se": float(main_m.bse[n]),
+                         "t": float(main_m.tvalues[n]), "p": float(main_m.pvalues[n])}
+                     for n in main_m.params.index},
+    "r_squared": float(main_m.rsquared), "n_obs": int(main_m.nobs),
+    "effect_10pp_pct": float(np.expm1(p["d_p12"] * 0.10) * 100),
+    "last_date": last.name.strftime("%d.%m.%Y"), "last_p12": float(last["p_synthetic_raw"]),
+    "last_n_mkts": int(last["n_mkts"]),
+    "last_k12": float(last_k["k12"]), "last_k12_date": last_k.name.strftime("%d.%m.%Y"),
+    "p12_change_4w_pp": float(p12_4w * 100),
+    "decomp_from": DECOMP_START.strftime("%d.%m.%Y"),
+    "decomp_last": {c: float(cum[c].iloc[-1]) for c in ["r", "c_ofz", "c_oil", "c_geo", "c_other"]},
+    "comparison": rows, "by_year": by_year,
+}
+with open(f"{WORKDIR}/model_extended.json", "w") as fh:
+    json.dump(out, fh, indent=2, ensure_ascii=False)
+print(f"\nβ(Δp12) = {p['d_p12']:+.3f} (t={main_m.tvalues['d_p12']:+.2f}); +10 п.п. → {out['effect_10pp_pct']:+.2f}% IMOEX")
+print("Сохранено: synthetic_index.csv, synthetic_index_merged.csv, geo_decomposition.csv, model_extended.json")

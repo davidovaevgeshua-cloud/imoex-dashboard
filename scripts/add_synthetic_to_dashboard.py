@@ -1,174 +1,128 @@
 """
-Строит блок с синтетическим индексом и добавляет в существующий IMOEX_model_dashboard.html.
+Блок «Геополитический фактор» в IMOEX_model_dashboard.html.
+Все цифры берутся из model_extended.json / synthetic_index.csv / geo_decomposition.csv
+(см. synthetic_index.py), ничего не захардкожено.
 """
-import pandas as pd
+import json
+import os as _os
+
 import numpy as np
+import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
-import json
 
-import os as _os
 WORKDIR = _os.environ.get("WORKDIR", "/home/user/workspace")
 
 synth = pd.read_csv(f"{WORKDIR}/synthetic_index.csv", parse_dates=["date"])
-merged = pd.read_csv(f"{WORKDIR}/synthetic_index_merged.csv", parse_dates=["date"])
-fv_ext = pd.read_csv(f"{WORKDIR}/fair_value_extended.csv", parse_dates=["date"])
+weekly = pd.read_csv(f"{WORKDIR}/synthetic_index_merged.csv", parse_dates=["date"])
+dec = pd.read_csv(f"{WORKDIR}/geo_decomposition.csv", parse_dates=["date"])
+M = json.load(open(f"{WORKDIR}/model_extended.json", encoding="utf-8"))
 
-# Живые значения для карточек и интерпретации
-_last_synth = synth.dropna(subset=["p_synthetic_raw"]).iloc[-1]
-SYNTH_LAST_PCT = _last_synth["p_synthetic_raw"] * 100
-SYNTH_LAST_DATE = _last_synth["date"].strftime("%d.%m.%Y")
-SYNTH_LAST_SOURCE = _last_synth["source"]
+C_POLY, C_KALSHI, C_IMOEX = "#2563eb", "#f59e0b", "#16a34a"
+LEGEND = dict(orientation="h", y=-0.18)
 
-_fv_last = fv_ext.dropna(subset=["fair_ext"]).iloc[-1]
-FV_EXT_LAST = _fv_last["fair_ext"]
-IMOEX_LAST_EXT = _fv_last["imoex"]
-DEV_EXT_PCT = (IMOEX_LAST_EXT / FV_EXT_LAST - 1) * 100
 
-# === График 1: синтетический индекс vs IMOEX ===
+def fmt(x, nd=2, sign=False):
+    if x is None or (isinstance(x, float) and np.isnan(x)):
+        return "—"
+    s = f"{x:+.{nd}f}" if sign else f"{x:.{nd}f}"
+    return s.replace(".", ",").replace("-", "−")
+
+
+# === График 1: геофактор и IMOEX ===
 fig1 = make_subplots(specs=[[{"secondary_y": True}]])
-poly_part = synth[synth["source"]=="polymarket"]
-kalshi_part = synth[synth["source"]=="kalshi"]
-
-fig1.add_trace(go.Scatter(x=poly_part["date"], y=poly_part["p_synthetic_raw"]*100,
-    name="Polymarket ceasefire (до 2026-05-08)", line=dict(color="#1f77b4", width=1.6)), secondary_y=False)
-fig1.add_trace(go.Scatter(x=kalshi_part["date"], y=kalshi_part["p_synthetic_raw"]*100,
-    name="Kalshi Zelensky-Putin (с 2026-05-09)", line=dict(color="#ff7f0e", width=1.6)), secondary_y=False)
-
-fig1.add_trace(go.Scatter(x=merged["date"], y=merged["imoex"],
-    name="IMOEX", line=dict(color="#2ca02c", width=1.4)), secondary_y=True)
-
-fig1.add_vline(x=pd.Timestamp("2026-05-08"), line=dict(color="red", dash="dash", width=1.5),
-               annotation_text="точка сшивания", annotation_position="top")
-
-fig1.update_layout(title="Синтетический геополитический индекс vs IMOEX",
-    hovermode="x unified", height=440, template="plotly_white",
-    legend=dict(orientation="h", y=-0.15))
+poly = synth.dropna(subset=["p_synthetic_raw"])
+kal = synth.dropna(subset=["k12"])
+fig1.add_trace(go.Scatter(x=poly["date"], y=poly["p_synthetic_raw"] * 100,
+    name="Polymarket: перемирие в течение 12 мес.", line=dict(color=C_POLY, width=2)), secondary_y=False)
+fig1.add_trace(go.Scatter(x=kal["date"], y=kal["k12"] * 100,
+    name="Kalshi: встреча Зеленского и Путина, 12 мес.-экв. (контроль)",
+    line=dict(color=C_KALSHI, width=1.4, dash="dot")), secondary_y=False)
+fig1.add_trace(go.Scatter(x=weekly["date"], y=weekly["imoex"], name="IMOEX (неделя)",
+    line=dict(color=C_IMOEX, width=1.4)), secondary_y=True)
+fig1.add_vline(x=pd.Timestamp("2026-05-11"), line=dict(color="#94a3b8", dash="dash", width=1))
+fig1.add_annotation(x=pd.Timestamp("2026-05-11"), y=1.04, yref="paper", showarrow=False,
+    text="новая серия рынков Polymarket", font=dict(size=11, color="#64748b"))
+fig1.update_layout(title="Геофактор: вероятность перемирия в течение 12 месяцев vs IMOEX",
+    hovermode="x unified", height=440, template="plotly_white", legend=LEGEND)
 fig1.update_yaxes(title_text="Вероятность, %", secondary_y=False, range=[0, 100])
-fig1.update_yaxes(title_text="IMOEX", secondary_y=True)
+fig1.update_yaxes(title_text="IMOEX", secondary_y=True, showgrid=False)
 
-# === График 2: три версии стыковки на общем окне ===
+# === График 2: разложение накопленной доходности ===
 fig2 = go.Figure()
-fig2.add_trace(go.Scatter(x=synth["date"], y=synth["p_synthetic_raw"], name="RAW",
-    line=dict(color="#1f77b4", width=1.5)))
-if "p_synthetic_lm" in synth.columns:
-    # Level-match видна как продолжение — Kalshi сдвинут вниз на 0.245
-    lm = synth.dropna(subset=["p_synthetic_lm"])
-    fig2.add_trace(go.Scatter(x=lm["date"], y=lm["p_synthetic_lm"], name="LEVEL-MATCH (Kalshi сдвинут)",
-        line=dict(color="#ff7f0e", width=1.5, dash="dot")))
-# Z-score показывать в отдельной оси не нужно — покажем нормированный обратно к [0,1] для наглядности
-if "p_synthetic_z" in synth.columns:
-    z = synth.dropna(subset=["p_synthetic_z"]).copy()
-    zmin, zmax = z["p_synthetic_z"].min(), z["p_synthetic_z"].max()
-    z["p_z_scaled"] = (z["p_synthetic_z"] - zmin) / (zmax - zmin)
-    fig2.add_trace(go.Scatter(x=z["date"], y=z["p_z_scaled"], name="Z-SCORE (нормировано на [0,1])",
-        line=dict(color="#2ca02c", width=1.5, dash="dashdot")))
+for col, name, color, dash in [("r", "IMOEX факт", "#0f172a", "solid"),
+                               ("c_ofz", "Вклад ОФЗ 5Y", "#7c3aed", "solid"),
+                               ("c_oil", "Вклад нефти (руб.)", "#b45309", "solid"),
+                               ("c_geo", "Вклад геофактора", C_POLY, "solid"),
+                               ("c_other", "Прочее (остаток)", "#94a3b8", "dot")]:
+    fig2.add_trace(go.Scatter(x=dec["date"], y=dec[col], name=name,
+                              line=dict(color=color, width=2 if col in ("r", "c_geo") else 1.4, dash=dash)))
+fig2.add_hline(y=0, line=dict(color="#cbd5e1", width=1))
+fig2.update_layout(title=f"Из чего сложилась доходность IMOEX с {M['decomp_from']}, накопленно, %",
+    hovermode="x unified", height=420, template="plotly_white", yaxis_title="%", legend=LEGEND)
 
-fig2.add_vline(x=pd.Timestamp("2026-05-08"), line=dict(color="red", dash="dash", width=1.5))
-fig2.update_layout(title="Три версии стыковки синтетического индекса",
-    hovermode="x unified", height=380, template="plotly_white",
-    yaxis_title="Индекс",
-    legend=dict(orientation="h", y=-0.2))
+# === Таблицы ===
+cmp_rows = ""
+for r in M["comparison"]:
+    best = r["key"] == "p12"
+    td = (lambda v: f"<td><b>{v}</b></td>") if best else (lambda v: f"<td>{v}</td>")
+    cmp_rows += ("<tr>" + td(r["label"]) + td(r["period"]) + td(r["n"]) + td(fmt(r["corr"], sign=True))
+                 + td(fmt(r["t"], sign=True)) + td(f"{fmt(r['r2_base'], 3)} → {fmt(r['r2'], 3)}")
+                 + td(fmt(r["r2_oos_2026"], 3)) + "</tr>\n")
 
-# === График 3: fair value с синтетическим фактором vs базовая ===
-fig3 = go.Figure()
-fig3.add_trace(go.Scatter(x=fv_ext["date"], y=fv_ext["imoex"], name="IMOEX факт",
-    line=dict(color="#1f77b4", width=1.6)))
-fig3.add_trace(go.Scatter(x=fv_ext["date"], y=fv_ext["fair_value_A"], name="Fair value базовый (oil+ofz)",
-    line=dict(color="#7f7f7f", width=1.4, dash="dot")))
-fig3.add_trace(go.Scatter(x=fv_ext["date"], y=fv_ext["fair_ext"], name="Fair value + синт. индекс",
-    line=dict(color="#d62728", width=1.6)))
-fig3.add_vline(x=pd.Timestamp("2026-05-08"), line=dict(color="red", dash="dash", width=1.2))
-fig3.update_layout(title="Расширенная модель: fair value с синтетическим индексом",
-    hovermode="x unified", height=440, template="plotly_white",
-    yaxis_title="Значение",
-    legend=dict(orientation="h", y=-0.15))
+year_rows = "".join(
+    f"<tr><td>{y['year']}</td><td>{y['n']}</td><td>{fmt(y['corr'], sign=True)}</td>"
+    f"<td>{fmt(y['beta'] * 10, 2, sign=True)}%</td><td>{fmt(y['t'], sign=True)}</td></tr>\n"
+    for y in M["by_year"])
 
-# === График 4: scatter Δp(20d) vs IMOEX(20d) ===
-sub = merged.dropna(subset=["dp_20d","r_imoex_20d"])
-from scipy import stats
-r = stats.pearsonr(sub["dp_20d"], sub["r_imoex_20d"])
-fig4 = go.Figure()
-fig4.add_trace(go.Scatter(x=sub["dp_20d"]*100, y=sub["r_imoex_20d"]*100, mode="markers",
-    marker=dict(size=4, color=sub["date"].astype(np.int64), colorscale="Viridis",
-                colorbar=dict(title="Дата")),
-    name="Δp / IMOEX 20d"))
-# Линия регрессии
-slope, intercept = np.polyfit(sub["dp_20d"], sub["r_imoex_20d"], 1)
-xs = np.linspace(sub["dp_20d"].min(), sub["dp_20d"].max(), 100)
-fig4.add_trace(go.Scatter(x=xs*100, y=(slope*xs+intercept)*100, mode="lines",
-    line=dict(color="red", width=2), name=f"β={slope:.2f}"))
-fig4.update_layout(title=f"Изменения синтетического индекса за 20 дней vs доходность IMOEX (r={r.statistic:+.3f}, p={r.pvalue:.1e})",
-    xaxis_title="Δp за 20 дней, п.п.",
-    yaxis_title="IMOEX 20d return, %",
-    hovermode="closest", height=440, template="plotly_white")
+b = M["coefficients"]["d_p12"]
+dl = M["decomp_last"]
 
-# === Собираем HTML блок ===
 html_block = f"""
 <div class="section" id="synthetic-index">
-  <h2>Синтетический геополитический индекс</h2>
-  <div class="metric-grid">
-    <div class="metric-card">
-      <div class="metric-label">Источник до 08.05.2026</div>
-      <div class="metric-value">Polymarket</div>
-      <div class="metric-sub">6 склеенных ceasefire-рынков, 997 дней</div>
+  <h2>Геополитический фактор</h2>
+  <div class="calc-results">
+    <div class="result-card highlight-card">
+      <div class="result-label">Вероятность перемирия за 12 мес. на {M['last_date']}</div>
+      <div class="result-value">{fmt(M['last_p12'] * 100, 1)}%</div>
+      <div class="result-sub">Polymarket, {M['last_n_mkts']} рынков; за 4 недели {fmt(M['p12_change_4w_pp'], 1, sign=True)} п.п.</div>
     </div>
-    <div class="metric-card">
-      <div class="metric-label">Источник с 09.05.2026</div>
-      <div class="metric-value">Kalshi</div>
-      <div class="metric-sub">Zelensky-Putin meet by 2029, 94 дня</div>
+    <div class="result-card">
+      <div class="result-label">Чувствительность IMOEX</div>
+      <div class="result-value">{fmt(M['effect_10pp_pct'], 2, sign=True)}%</div>
+      <div class="result-sub">на +10 п.п. вероятности за неделю, t = {fmt(b['t'], 2)}</div>
     </div>
-    <div class="metric-card">
-      <div class="metric-label">Значение на {SYNTH_LAST_DATE}</div>
-      <div class="metric-value">{SYNTH_LAST_PCT:.1f}%</div>
-      <div class="metric-sub">{SYNTH_LAST_SOURCE} last, отклонение к расширенной модели {DEV_EXT_PCT:+.1f}%</div>
-    </div>
-    <div class="metric-card">
-      <div class="metric-label">Медианный сдвиг</div>
-      <div class="metric-value">−24.5 п.п.</div>
-      <div class="metric-sub">Kalshi выше Polymarket на 167-дневном перекрытии</div>
+    <div class="result-card">
+      <div class="result-label">Контроль: Kalshi на {M['last_k12_date']}</div>
+      <div class="result-value">{fmt(M['last_k12'] * 100, 1)}%</div>
+      <div class="result-sub">встреча до 20.01.2029, пересчёт на 12 мес.</div>
     </div>
   </div>
 
   <div class="chart-container">{fig1.to_html(full_html=False, include_plotlyjs=False, div_id="synth_main")}</div>
-  <div class="chart-container">{fig2.to_html(full_html=False, include_plotlyjs=False, div_id="synth_versions")}</div>
-  <div class="chart-container">{fig3.to_html(full_html=False, include_plotlyjs=False, div_id="synth_fv")}</div>
-  <div class="chart-container">{fig4.to_html(full_html=False, include_plotlyjs=False, div_id="synth_scatter")}</div>
+  <div class="chart-container">{fig2.to_html(full_html=False, include_plotlyjs=False, div_id="synth_decomp")}</div>
 
-  <h3>Три версии стыковки — сравнение</h3>
+  <h3>Какой ряд лучше объясняет IMOEX</h3>
+  <p>Модель: {M['spec']}. Вне выборки — обучение до 31.12.2025, проверка на неделях 2026 года.</p>
   <table class="stats-table">
-    <thead><tr>
-      <th>Версия</th>
-      <th>Корр. с deviation_A</th>
-      <th>Δ R² в регрессии</th>
-      <th>β в регрессии</th>
-      <th>t-stat</th>
-      <th>Комментарий</th>
-    </tr></thead>
+    <thead><tr><th>Версия фактора</th><th>Период</th><th>Недель</th><th>Корр. изменений</th>
+      <th>t-stat</th><th>R² без → с фактором</th><th>R² вне выборки 2026</th></tr></thead>
     <tbody>
-      <tr><td>RAW</td><td>+0.305</td><td>+0.003</td><td>+0.028</td><td>+0.34</td>
-        <td>Ступенька на стыке ломает регрессию — уровни несопоставимы</td></tr>
-      <tr><td>LEVEL-MATCH</td><td>+0.506</td><td>+0.068</td><td>+0.158</td><td>+3.24</td>
-        <td>Kalshi сдвинут на −24.5 п.п., плавная стыковка</td></tr>
-      <tr><td><b>Z-SCORE</b></td><td>+0.611</td><td><b>+0.161</b></td><td>+0.044</td><td>+4.59</td>
-        <td>Лучшая по объясняющей силе — «относительный трек»</td></tr>
-    </tbody>
+{cmp_rows}    </tbody>
   </table>
 
-  <h3>Корреляции изменений (Z-SCORE устойчив, RAW тоже работает на изменениях)</h3>
+  <h3>Устойчивость по годам (новая версия)</h3>
   <table class="stats-table">
-    <thead><tr><th>Пара</th><th>Pearson</th><th>p-value</th><th>n</th></tr></thead>
+    <thead><tr><th>Год</th><th>Недель</th><th>Корр. изменений</th><th>Эффект +10 п.п.</th><th>t-stat</th></tr></thead>
     <tbody>
-      <tr><td>Δp 1 день vs Δlog(IMOEX)</td><td>+0.166</td><td>&lt;0.001</td><td>756</td></tr>
-      <tr><td>Δp 5 дней vs IMOEX 5d ret</td><td>+0.240</td><td>&lt;0.001</td><td>752</td></tr>
-      <tr><td><b>Δp 20 дней vs IMOEX 20d ret</b></td><td><b>+0.382</b></td><td>&lt;0.001</td><td>737</td></tr>
-    </tbody>
+{year_rows}    </tbody>
   </table>
 
-  <h3>Интерпретация текущего сигнала</h3>
-  <div class="callout">
-    <p>Расширенная модель (oil + ofz + z-нормированный геополитический индекс) на {SYNTH_LAST_DATE} даёт fair value <b>{FV_EXT_LAST:,.0f}</b> при факте <b>{IMOEX_LAST_EXT:,.0f}</b> — отклонение <b>{DEV_EXT_PCT:+.1f}%</b>. Синтетический индекс ({SYNTH_LAST_PCT:.1f}%) отражает вероятность деэскалации по Kalshi/Polymarket. Если геополитический трек развернётся в позитив, синтетический индекс объясняет <b>около 10 п.п. дополнительной доходности</b>.</p>
-    <p>Однако важное замечание: Kalshi имеет всего 202 дня истории в модели, а его коэффициент отдельно (без Polymarket) был не значим. Расширенная спецификация работает благодаря длинной истории Polymarket 2023–2026. Прогноз на Kalshi-периоде — экстраполяция.</p>
+  <h3>Как читать</h3>
+  <div class="callout" style="background:#f8fafc;border-left:4px solid #2563eb;padding:12px 18px;border-radius:6px;line-height:1.55">
+    <p><b>Почему Polymarket в виде 12-месячной вероятности.</b> Цена каждого рынка зависит от срока до экспирации и прыгает при переходе на следующий контракт. Мы переводим цены всех рынков в интенсивность и считаем вероятность перемирия на постоянном горизонте 12 месяцев. Так ряд с 07.2023 остаётся в одной шкале и без склейки с Kalshi. Kalshi (встреча лидеров, тонкий рынок) оставлен как контрольный ряд.</p>
+    <p><b>Почему изменения, а не уровни.</b> На уровнях связь геофактора с IMOEX меняет знак между подпериодами — это совпадение трендов, а не зависимость. На недельных изменениях знак устойчиво положительный.</p>
+    <p><b>Ограничения.</b> Связь сильная в 2025 году и слабее в 2023–2024 и 2026 годах. 08–09.05.2026 старые рынки закрылись по факту краткосрочного перемирия, с 14.05.2026 используются новые серии со строгим определением; скачок вероятности в эти дни подтверждается и Kalshi (около +19 п.п.). С {M['decomp_from']} IMOEX изменился на {fmt(dl['r'], 1, sign=True)}%, из них геофактор объясняет {fmt(dl['c_geo'], 1, sign=True)} п.п., ОФЗ {fmt(dl['c_ofz'], 1, sign=True)} п.п., нефть {fmt(dl['c_oil'], 1, sign=True)} п.п.</p>
   </div>
 </div>
 """
