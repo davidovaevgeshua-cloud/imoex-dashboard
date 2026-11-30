@@ -48,18 +48,20 @@ fig1.update_layout(title="Геофактор: вероятность перем�
 fig1.update_yaxes(title_text="Вероятность, %", secondary_y=False, range=[0, 100])
 fig1.update_yaxes(title_text="IMOEX", secondary_y=True, showgrid=False)
 
-# === График 2: разложение накопленной доходности ===
+# === График 2: разложение накопленной доходности: прибыль и P/E ===
 fig2 = go.Figure()
-for col, name, color, dash in [("r", "IMOEX факт", "#0f172a", "solid"),
-                               ("c_ofz", "Вклад ОФЗ 5Y", "#7c3aed", "solid"),
-                               ("c_oil", "Вклад нефти (руб.)", "#b45309", "solid"),
-                               ("c_geo", "Вклад геофактора", C_POLY, "solid"),
-                               ("c_other", "Прочее (остаток)", "#94a3b8", "dot")]:
+for col, name, color, width, dash in [
+        ("r", "IMOEX факт", "#0f172a", 2.4, "solid"),
+        ("c_eps", "Прогноз прибыли (EPS NTM)", "#16a34a", 2, "solid"),
+        ("c_pe", "P/E, всего", "#7c3aed", 2, "solid"),
+        ("c_ofz", "  в т.ч. ставка ОФЗ 5Y", "#a78bfa", 1.3, "dot"),
+        ("c_geo", "  в т.ч. геофактор", C_POLY, 1.3, "dot"),
+        ("c_erp", "  в т.ч. премия за риск и прочее", "#94a3b8", 1.3, "dot")]:
     fig2.add_trace(go.Scatter(x=dec["date"], y=dec[col], name=name,
-                              line=dict(color=color, width=2 if col in ("r", "c_geo") else 1.4, dash=dash)))
+                              line=dict(color=color, width=width, dash=dash)))
 fig2.add_hline(y=0, line=dict(color="#cbd5e1", width=1))
-fig2.update_layout(title=f"Из чего сложилась доходность IMOEX с {M['decomp_from']}, накопленно, %",
-    hovermode="x unified", height=420, template="plotly_white", yaxis_title="%", legend=LEGEND)
+fig2.update_layout(title=f"Из чего сложилась доходность IMOEX с {M['decomp_from']}: прибыль и оценка, накопленно, %",
+    hovermode="x unified", height=440, template="plotly_white", yaxis_title="%", legend=LEGEND)
 
 # === Таблицы ===
 cmp_rows = ""
@@ -77,6 +79,8 @@ year_rows = "".join(
 
 b = M["coefficients"]["d_p12"]
 dl = M["decomp_last"]
+L = M["decomp_levels"]
+PM = M["pe_model"]
 
 html_block = f"""
 <div class="section" id="synthetic-index">
@@ -102,6 +106,20 @@ html_block = f"""
   <div class="chart-container">{fig1.to_html(full_html=False, include_plotlyjs=False, div_id="synth_main")}</div>
   <div class="chart-container">{fig2.to_html(full_html=False, include_plotlyjs=False, div_id="synth_decomp")}</div>
 
+  <h3>Разложение доходности с {M['decomp_from']} по {M['last_date']}</h3>
+  <table class="stats-table">
+    <thead><tr><th>Компонент</th><th>Было</th><th>Стало</th><th>Вклад в IMOEX, п.п.</th></tr></thead>
+    <tbody>
+      <tr><td><b>IMOEX</b></td><td>—</td><td>—</td><td><b>{fmt(dl['r'], 1, sign=True)}</b></td></tr>
+      <tr><td>Прогноз прибыли индекса на 12 мес. (EPS NTM)</td><td>{fmt(L['eps_start'], 0)}</td><td>{fmt(L['eps_end'], 0)}</td><td>{fmt(dl['c_eps'], 1, sign=True)}</td></tr>
+      <tr><td>P/E, всего</td><td>{fmt(L['pe_start'], 2)}x</td><td>{fmt(L['pe_end'], 2)}x</td><td>{fmt(dl['c_pe'], 1, sign=True)}</td></tr>
+      <tr><td>&nbsp;&nbsp;в т.ч. ставка ОФЗ 5Y</td><td>{fmt(L['ofz_start'], 2)}%</td><td>{fmt(L['ofz_end'], 2)}%</td><td>{fmt(dl['c_ofz'], 1, sign=True)}</td></tr>
+      <tr><td>&nbsp;&nbsp;в т.ч. геофактор (вероятность перемирия за 12 мес.)</td><td>{fmt(L['p12_start'], 1)}%</td><td>{fmt(L['p12_end'], 1)}%</td><td>{fmt(dl['c_geo'], 1, sign=True)}</td></tr>
+      <tr><td>&nbsp;&nbsp;в т.ч. премия за риск и прочее</td><td>—</td><td>—</td><td>{fmt(dl['c_erp'], 1, sign=True)}</td></tr>
+    </tbody>
+  </table>
+  <p>Модель P/E: {PM['spec']}, n = {PM['n_obs']} (без {PM['n_rev_weeks']} недель с ревизией прогноза EPS), R² = {fmt(PM['r_squared'], 2)}. ОФЗ: +1 п.п. → {fmt(np.expm1(PM['coefficients']['dofz']['value']) * 100, 1, sign=True)}% к P/E (t = {fmt(PM['coefficients']['dofz']['t'], 1, sign=True)}); геофактор: +10 п.п. → {fmt(np.expm1(PM['coefficients']['d_p12']['value'] * 0.1) * 100, 1, sign=True)}% к P/E (t = {fmt(PM['coefficients']['d_p12']['t'], 1, sign=True)}).</p>
+
   <h3>Какой ряд лучше объясняет IMOEX</h3>
   <p>Модель: {M['spec']}. Вне выборки — обучение до 31.12.2025, проверка на неделях 2026 года.</p>
   <table class="stats-table">
@@ -122,7 +140,8 @@ html_block = f"""
   <div class="callout" style="background:#f8fafc;border-left:4px solid #2563eb;padding:12px 18px;border-radius:6px;line-height:1.55">
     <p><b>Почему Polymarket в виде 12-месячной вероятности.</b> Цена каждого рынка зависит от срока до экспирации и прыгает при переходе на следующий контракт. Мы переводим цены всех рынков в интенсивность и считаем вероятность перемирия на постоянном горизонте 12 месяцев. Так ряд с 07.2023 остаётся в одной шкале и без склейки с Kalshi. Kalshi (встреча лидеров, тонкий рынок) оставлен как контрольный ряд.</p>
     <p><b>Почему изменения, а не уровни.</b> На уровнях связь геофактора с IMOEX меняет знак между подпериодами — это совпадение трендов, а не зависимость. На недельных изменениях знак устойчиво положительный.</p>
-    <p><b>Ограничения.</b> Связь сильная в 2025 году и слабее в 2023–2024 и 2026 годах. 08–09.05.2026 старые рынки закрылись по факту краткосрочного перемирия, с 14.05.2026 используются новые серии со строгим определением; скачок вероятности в эти дни подтверждается и Kalshi (около +19 п.п.). С {M['decomp_from']} IMOEX изменился на {fmt(dl['r'], 1, sign=True)}%, из них геофактор объясняет {fmt(dl['c_geo'], 1, sign=True)} п.п., ОФЗ {fmt(dl['c_ofz'], 1, sign=True)} п.п., нефть {fmt(dl['c_oil'], 1, sign=True)} п.п.</p>
+    <p><b>Ограничения.</b> Связь сильная в 2025 году и слабее в 2023–2024 и 2026 годах. 08–09.05.2026 старые рынки закрылись по факту краткосрочного перемирия, с 14.05.2026 используются новые серии со строгим определением; скачок вероятности в эти дни подтверждается и Kalshi (около +19 п.п.). </p>
+    <p><b>Разложение.</b> Изменение IMOEX точно раскладывается на изменение прогноза прибыли (EPS NTM из ERP-дашборда) и изменение P/E. Изменение P/E дальше раскладывается по недельной модели на ставку ОФЗ, геофактор и остаток — премию за риск, не связанную со ставками и геополитикой. С {M['decomp_from']} IMOEX изменился на {fmt(dl['r'], 1, sign=True)}%: прибыль {fmt(dl['c_eps'], 1, sign=True)} п.п., P/E {fmt(dl['c_pe'], 1, sign=True)} п.п., из них ОФЗ {fmt(dl['c_ofz'], 1, sign=True)}, геофактор {fmt(dl['c_geo'], 1, sign=True)}, премия за риск {fmt(dl['c_erp'], 1, sign=True)} п.п. EPS NTM меняется ступенями при ревизиях прогноза, поэтому в эти недели P/E зеркально прыгает; в оценку модели такие недели не входят.</p>
   </div>
 </div>
 """

@@ -18,7 +18,7 @@
 Выход:
   synthetic_index.csv         — дневной ряд (p_synthetic_raw = p12)
   synthetic_index_merged.csv  — недельная таблица для модели
-  geo_decomposition.csv       — накопленное разложение доходности IMOEX
+  geo_decomposition.csv       — разложение IMOEX: прибыль (EPS NTM) и P/E (ОФЗ, геофактор, премия за риск)
   model_extended.json         — коэффициенты и таблица сравнения
 """
 import json
@@ -142,19 +142,63 @@ for y in sorted(set(w.index.year)):
     by_year.append({"year": int(y), "n": int(m.nobs), "corr": float(s["r"].corr(s["d_p12"])),
                     "beta": float(m.params["d_p12"]), "t": float(m.tvalues["d_p12"])})
 
-# --- Итоговая модель и разложение
+# --- Итоговая модель
 main_m, main_s, _ = fit(w, "d_p12")
 p = main_m.params
-dec = main_s[main_s.index >= DECOMP_START].copy()
-dec["c_ofz"] = p["dofz"] * dec["dofz"]
-dec["c_oil"] = p["doil"] * dec["doil"]
-dec["c_geo"] = p["d_p12"] * dec["d_p12"]
-dec["c_other"] = dec["r"] - dec["c_ofz"] - dec["c_oil"] - dec["c_geo"]
-cum = dec[["r", "c_ofz", "c_oil", "c_geo", "c_other"]].cumsum()
-cum = np.expm1(cum) * 100   # накопленный вклад, % (в лог-масштабе, переведён в %)
+
+# --- Разложение доходности IMOEX в два уровня
+# 1) Δlog IMOEX = Δlog EPS NTM + Δlog P/E  (тождество)
+# 2) Δlog P/E = a + b1·ΔОФЗ5Y + b2·Δp12 + e;  e + a = премия за риск и прочее
+# EPS NTM — из ERP-дашборда (консенсус-прогноз прибыли индекса на 12 мес.)
+EPS_URL = "https://raw.githubusercontent.com/davidovaevgeshua-cloud/erp-dashboard/main/erp_daily.csv"
+EPS_CACHE = f"{WORKDIR}/eps_ntm_cache.csv"
+try:
+    eps = pd.read_csv(EPS_URL, parse_dates=["date"])[["date", "eps_fwd"]]
+    eps.to_csv(EPS_CACHE, index=False)
+except Exception as e:
+    print(f"EPS из ERP-дашборда недоступен ({e}), берём кэш")
+    eps = pd.read_csv(EPS_CACHE, parse_dates=["date"])
+eps = eps.set_index("date")["eps_fwd"]
+
+de = d[["imoex", "ofz5y", "p12"]].join(eps, how="left")
+de["eps_fwd"] = de["eps_fwd"].ffill(limit=7)
+de = de.dropna(subset=["eps_fwd"])
+we = de.resample("W-FRI").last()
+we.index = pd.DatetimeIndex(de["imoex"].resample("W-FRI").apply(lambda x: x.index.max()).values)
+we = we[we.index.notna()]
+we.index.name = "date"
+we["r"] = np.log(we["imoex"]).diff()
+we["d_eps"] = np.log(we["eps_fwd"]).diff()
+we["d_pe"] = we["r"] - we["d_eps"]
+we["dofz"] = we["ofz5y"].diff()
+we["d_p12"] = we["p12"].diff()
+# EPS NTM — ступенчатый ряд ревизий прогноза: в неделю ревизии P/E зеркально прыгает.
+# Эти недели исключаем из оценки коэффициентов (в разложении они остаются).
+we["eps_rev"] = we["d_eps"].abs() > 0.01
+pe_s = we[~we["eps_rev"]].dropna(subset=["d_pe", "dofz", "d_p12"])
+pe_m = sm.OLS(pe_s["d_pe"], sm.add_constant(pe_s[["dofz", "d_p12"]])).fit(
+    cov_type="HAC", cov_kwds={"maxlags": 4})
+q = pe_m.params
+dec = we.copy()
+dec[["r", "d_eps", "d_pe", "dofz", "d_p12"]] = dec[["r", "d_eps", "d_pe", "dofz", "d_p12"]].fillna(0)
+dec["c_eps"] = dec["d_eps"]
+dec["c_ofz"] = q["dofz"] * dec["dofz"]
+dec["c_geo"] = q["d_p12"] * dec["d_p12"]
+dec["c_erp"] = dec["d_pe"] - dec["c_ofz"] - dec["c_geo"]
+cum = dec[["r", "c_eps", "d_pe", "c_ofz", "c_geo", "c_erp"]].cumsum()
+# переводим лог-вклады в % так, чтобы компоненты складывались в фактическую доходность
+scale = np.where(cum["r"].abs() > 1e-9, np.expm1(cum["r"]) / cum["r"].where(cum["r"].abs() > 1e-9, 1), 1.0)
+cum = cum.mul(scale, axis=0) * 100
+cum = cum.rename(columns={"d_pe": "c_pe"})
+cum["eps_fwd"] = dec["eps_fwd"]
+cum["pe"] = dec["imoex"] / dec["eps_fwd"]
+cum["ofz5y"] = dec["ofz5y"]
 cum["p12"] = dec["p12"] * 100
-cum.index.name = "date"
 cum.reset_index().to_csv(f"{WORKDIR}/geo_decomposition.csv", index=False)
+DECOMP_START = cum.index[0]
+print(f"\nРазложение с {DECOMP_START:%d.%m.%Y}: IMOEX {cum['r'].iloc[-1]:+.1f}% = прибыль {cum['c_eps'].iloc[-1]:+.1f} "
+      f"+ P/E {cum['c_pe'].iloc[-1]:+.1f} (ОФЗ {cum['c_ofz'].iloc[-1]:+.1f}, геофактор {cum['c_geo'].iloc[-1]:+.1f}, "
+      f"премия за риск {cum['c_erp'].iloc[-1]:+.1f}); модель P/E R²={pe_m.rsquared:.3f}")
 
 last = synth.dropna(subset=["p_synthetic_raw"]).iloc[-1]
 last_k = synth.dropna(subset=["k12"]).iloc[-1]
@@ -171,7 +215,16 @@ out = {
     "last_k12": float(last_k["k12"]), "last_k12_date": last_k.name.strftime("%d.%m.%Y"),
     "p12_change_4w_pp": float(p12_4w * 100),
     "decomp_from": DECOMP_START.strftime("%d.%m.%Y"),
-    "decomp_last": {c: float(cum[c].iloc[-1]) for c in ["r", "c_ofz", "c_oil", "c_geo", "c_other"]},
+    "decomp_last": {c: float(cum[c].iloc[-1]) for c in ["r", "c_eps", "c_pe", "c_ofz", "c_geo", "c_erp"]},
+    "decomp_levels": {"eps_start": float(cum["eps_fwd"].iloc[0]), "eps_end": float(cum["eps_fwd"].iloc[-1]),
+                      "pe_start": float(cum["pe"].iloc[0]), "pe_end": float(cum["pe"].iloc[-1]),
+                      "ofz_start": float(cum["ofz5y"].iloc[0]), "ofz_end": float(cum["ofz5y"].iloc[-1]),
+                      "p12_start": float(cum["p12"].iloc[0]), "p12_end": float(cum["p12"].iloc[-1])},
+    "pe_model": {"spec": "Δlog P/E ~ ΔОФЗ5Y + Δp12, недельные данные, HAC(4)",
+                 "r_squared": float(pe_m.rsquared), "n_obs": int(pe_m.nobs),
+                 "n_rev_weeks": int(we["eps_rev"].sum()),
+                 "coefficients": {n: {"value": float(pe_m.params[n]), "t": float(pe_m.tvalues[n])}
+                                  for n in pe_m.params.index}},
     "comparison": rows, "by_year": by_year,
 }
 with open(f"{WORKDIR}/model_extended.json", "w") as fh:
