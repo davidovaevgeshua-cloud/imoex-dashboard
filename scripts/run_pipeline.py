@@ -21,7 +21,7 @@ feeds = {
     "fetch_brent": ["brent_daily.csv","brent_moex_raw.csv"],
     "fetch_brent_spot": ["brent_spot.csv"],
     "fetch_urals": ["urals_tankermap.csv"],
-    "fetch_ofz5y": ["ofz5y_cache.csv"],
+    "fetch_ofz5y": ["ofz5y_cache.csv","ofz10y_cache.csv"],
     "fetch_fx_alternatives": ["usdrub_cbr.csv","cnyrub_moex.csv"],
     "erp_source": ["erp_daily.csv","dps_revisions.json","eps_ntm_cache.csv"],
     "fetch_polymarket2": ["polymarket_ceasefire_raw.csv","polymarket_ceasefire_series.csv"],

@@ -34,6 +34,16 @@ class DashboardTests(unittest.TestCase):
             ret = 100*(fair*(1+dev)/n["imoex"]-1)
             self.assertAlmostEqual(ret,row["return_6m_ecm"],delta=.00501)
 
+    def test_presets_follow_report_and_spread(self):
+        s = self.payload["scenario"]
+        spread = s["spread"]["value"]
+        for h in HORIZONS:
+            rows = s["presets"][str(h)]
+            self.assertEqual([r["name"] for r in rows], list(s["weights"]))
+            for r in rows[:3]:
+                self.assertAlmostEqual(r["ofz5y"], r["ofz10y"] - spread, delta=0.006)
+        self.assertEqual(s["presets"]["24"][1]["column"], "2028")
+
     def test_status_quo_matches_fair_value(self):
         d = self.payload
         n = d["scenario"]["starting"]

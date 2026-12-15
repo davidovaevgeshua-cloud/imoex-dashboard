@@ -1,7 +1,7 @@
 "use strict";
 const $=id=>document.getElementById(id);
 const D=JSON.parse($('data').textContent), S=D.scenario, N=S.starting, G=D.g;
-const H=[1,3,6,12,24], rows=S.scenarios_6m;
+const H=[1,3,6,12,24];
 const fields=['urals','usdrub','ofz5y'];
 const names=['Urals FOB, $/барр.','USD/RUB, ₽','ОФЗ 5 лет, %'];
 const limits=[[10,170],[30,180],[0,35]];
@@ -23,7 +23,12 @@ const text=(id,s)=>{$(id).textContent=s};
 const STATE_VERSION=2; // 2: oil is Urals FOB; links saved for the Brent model are not reused
 const current=D.daily.at(-1), ma=current[6], lastERP=D.erp.at(-1);
 const [K0,KOIL,KFX,KRATE]=D.coef;
-const defaultState=()=>({v:STATE_VERSION,h:6,values:fact(rows[1]),w:rows.map(r=>Math.round(S.weights[r.name]*100)),divs:false,repr:false});
+// Scenario presets come from the report, one set per horizon. Manual edits are kept per report column and scenario.
+const COLUMNS=[...new Set(H.flatMap(h=>S.presets[h].map(r=>r.column)))];
+function rows(h=state.h,edits=state.edits){
+  return S.presets[h].map((r,i)=>{const e=edits?.[r.column]?.[i];return e?{...r,urals:e[0],usdrub:e[1],ofz5y:e[2],edited:true}:r});
+}
+const defaultState=()=>({v:STATE_VERSION,h:6,values:fact(rows(6,{})[1]),w:S.presets[6].map(r=>Math.round(S.weights[r.name]*100)),divs:false,repr:false,edits:{}});
 let state=defaultState(), tab='overview';
 const valid=(v,i)=>Number.isFinite(v)&&v>=limits[i][0]&&v<=limits[i][1];
 function decode(raw){
@@ -31,7 +36,15 @@ function decode(raw){
   if(!a||a.v!==STATE_VERSION||!H.includes(a.h)||!Array.isArray(a.values)||a.values.length!==3||!a.values.every(valid)||
     !Array.isArray(a.w)||a.w.length!==4||!a.w.every(n=>Number.isFinite(n)&&n>=0&&n<=100)||
     typeof a.divs!=='boolean'||typeof a.repr!=='boolean')throw Error('state');
-  return {v:STATE_VERSION,h:a.h,values:a.values,w:a.w,divs:a.divs,repr:a.repr};
+  const edits={};
+  for(const [col,byRow] of Object.entries(a.edits||{})){
+    if(!COLUMNS.includes(col)||typeof byRow!=='object')throw Error('state');
+    for(const [i,vals] of Object.entries(byRow)){
+      if(!['0','1','2'].includes(i)||!Array.isArray(vals)||vals.length!==3||!vals.every(valid))throw Error('state');
+      (edits[col]??={})[i]=vals;
+    }
+  }
+  return {v:STATE_VERSION,h:a.h,values:a.values,w:a.w,divs:a.divs,repr:a.repr,edits};
 }
 const hash=new URLSearchParams(location.hash.slice(1));
 try{if(hash.has('s'))state=decode(hash.get('s'))}catch{notify('Ссылка некорректна или создана для прежней модели на Brent. Показан базовый сценарий.')}
@@ -49,21 +62,21 @@ function project(values=state.values){
   const bond=100*((state.repr?initial**5/(1+rate/100)**(5-years):initial**years)-1);
   return {fair,price,change,div,ret:change+div,bond,diff:change+div-bond,remaining};
 }
-function active(){return rows.findIndex(r=>fact(r).every((n,i)=>Math.abs(n-state.values[i])<1e-8))}
-const rowTitle=()=>rows[active()]?.name||'Свой сценарий';
+function active(){return rows().findIndex(r=>fact(r).every((n,i)=>Math.abs(n-state.values[i])<1e-8))}
+const rowTitle=()=>rows()[active()]?.name||'Свой сценарий';
 function bindInputs(){
   html('horizon',H.map(n=>`<button data-h="${n}">${n}М</button>`).join(''));
-  html('presets',rows.map((r,i)=>`<button data-preset="${i}">${r.name}</button>`).join(''));
+  html('presets',S.presets[6].map((r,i)=>`<button data-preset="${i}">${r.name}</button>`).join(''));
   html('sliders',fields.map((k,i)=>`<div><div class="row"><label for="num${i}">${names[i]}</label><input id="num${i}" type="number" step="any" min="${limits[i][0]}" max="${limits[i][1]}"></div>
   <input type="range" id="range${i}" aria-label="${names[i]}" min="${limits[i][0]}" max="${limits[i][1]}" step="0.01"></div>`).join(''));
-  html('weights',rows.map((r,i)=>`<label>${r.name}<span><input type="number" min="0" max="100" step="any" id="w${i}"> %</span></label>`).join(''));
+  html('weights',S.presets[6].map((r,i)=>`<label>${r.name}<span><input type="number" min="0" max="100" step="any" id="w${i}"> %</span></label>`).join(''));
   fields.forEach((k,i)=>{
     const range=$('range'+i), n=$('num'+i);
     range.oninput=()=>{state.values[i]=range.valueAsNumber;refresh()};
     n.oninput=()=>{if(valid(n.valueAsNumber,i)){state.values[i]=n.valueAsNumber;refresh()}};
     n.onchange=()=>{if(!valid(n.valueAsNumber,i))notify(`Допустимое значение от ${limits[i][0]} до ${limits[i][1]}`);n.value=+state.values[i].toFixed(4)};
   });
-  rows.forEach((r,i)=>{
+  S.presets[6].forEach((r,i)=>{
     const w=$('w'+i);
     w.oninput=()=>{if(w.validity.valid&&w.value!=='')state.w[i]=w.valueAsNumber;weighted()};
     w.onchange=()=>{w.value=state.w[i];weighted()};
@@ -71,14 +84,28 @@ function bindInputs(){
   for(const key of ['divs','repr'])$(key).onchange=e=>{state[key]=e.target.checked;refresh()};
   $('reset').onclick=()=>{state=defaultState();refresh(true)};
   $('goal').oninput=inverse;
+  // Manual corrections of a report preset; 'change' keeps focus while typing.
+  $('compare').addEventListener('change',ev=>{
+    const el=ev.target.closest('[data-edit]');
+    if(!el)return;
+    const [i,j]=el.dataset.edit.split(',').map(Number), v=el.valueAsNumber;
+    if(!valid(v,j)){notify(`Допустимое значение от ${limits[j][0]} до ${limits[j][1]}`);refresh();return}
+    const was=active(), row=fact(rows()[i]), col=rows()[i].column;
+    row[j]=v;
+    (state.edits[col]??={})[i]=row;
+    if(was===i)state.values=[...row];
+    refresh();
+  });
   document.querySelectorAll('#targets button').forEach(b=>b.onclick=()=>{$('goal').value=b.textContent;inverse()});
   document.addEventListener('click',ev=>{
     const button=ev.target.closest('button');
     if(!button)return;
     const d=button.dataset;
     if(d.tab)changeTab(d.tab);
-    if(d.h){state.h=+d.h;refresh(true)}
-    if(d.preset!=null){state.values=fact(rows[+d.preset]);refresh()}
+    // A selected preset follows the horizon: the same scenario is taken from the matching report column.
+    if(d.h){const i=active();state.h=+d.h;if(i>=0)state.values=fact(rows()[i]);refresh(true)}
+    if(d.preset!=null){state.values=fact(rows()[+d.preset]);refresh()}
+    if(d.resetEdits!=null){const i=active();state.edits={};if(i>=0)state.values=fact(rows()[i]);refresh();notify('Восстановлены значения отчёта')}
     if(d.heat){const [oil,rate]=d.heat.split(',').map(Number);state.values=[oil,state.values[1],rate];refresh();notify(`Сценарий рассчитан · ${pct(project().ret)}`)}
     if(d.solve!=null){state.values[+d.solve]=+d.value;refresh();notify(`Цель · ${money(project().price)} п.`)}
   });
@@ -127,16 +154,18 @@ function overview(){
     (state.repr?'<p>Бескупонная облигация на 5 лет. Новая ставка применяется к оставшемуся сроку.</p>':''));
   html('rangeInfo',`<div class="row"><b>Диапазон по прошлым ошибкам</b><strong>${lo} – ${hi} п.</strong></div>
     <p>10-й и 90-й процентили по ${v.n} расчётам «Статус-кво» на ${state.h} мес. Это ориентир разброса, без гарантии покрытия выбранного сценария.</p>`);
-  const prices=rows.map(r=>project(fact(r)));
+  const R=rows(), prices=R.map(r=>project(fact(r)));
   const max=Math.max(1,...prices.map(q=>Math.abs(q.ret)));
   const tableRows=prices.map((q,i)=>{
     const w=Math.abs(q.ret)*49/max;
-    return [`<button class="link" data-preset="${i}">${rows[i].name}</button>`,fmt(rows[i].urals),fmt(rows[i].usdrub),
-      fmt(rows[i].ofz5y)+'%',money(q.price),
+    const r=R[i], cell=(j,val,title='')=>i<3?`<input class="cell" type="number" step="any" data-edit="${i},${j}" value="${+val.toFixed(2)}" aria-label="${r.name}: ${names[j]}"${title?` title="${title}"`:''}>`:fmt(val);
+    return [`<button class="link" data-preset="${i}">${r.name}</button>${r.edited?' <small class="warn">изменён</small>':''}`,cell(0,r.urals),cell(1,r.usdrub),
+      cell(2,r.ofz5y,r.ofz10y==null?'':`ОФЗ 10 лет по отчёту ${fmt(r.ofz10y)}% − спред ${fmt(S.spread.value)} п.п.`)+(i<3?'':'%'),money(q.price),
       `<div class="bar ${color(q.ret)}"><span><i style="left:${q.ret<0?50-w:50}%;width:${w}%"></i></span>${tone(q.ret)}</div>`,pct(q.bond),tone(q.diff,pp(q.diff))];
   });
   text('scope',`${state.h} мес. · ${state.divs?'с дивидендами':'ценовой индекс'}`);
-  html('compare',table(['Сценарий','Urals, $','USD/RUB','ОФЗ 5 лет','IMOEX','Акции','ОФЗ','Акции − ОФЗ'],tableRows,active()));
+  html('compare',table(['Сценарий','Urals, $','USD/RUB','ОФЗ 5 лет, %','IMOEX','Акции','ОФЗ','Акции − ОФЗ'],tableRows,active())+
+    `<p>Сценарии — прогноз из отчёта, столбец ${[...new Set(R.slice(0,3).map(r=>r.column))].join(' / ')} для горизонта ${state.h} мес. ОФЗ 5 лет = прогноз ОФЗ 10 лет минус текущий спред 10–5 лет ${fmt(S.spread.value)} п.п. (${S.spread.source}, ${date(S.spread.date)}). Значения можно изменить в таблице.${Object.keys(state.edits).length?' <button class="link" data-reset-edits>Вернуть значения отчёта</button>':''}</p>`);
   weighted();
   const a=N.fair, dev=N.dev_pct;
   const pc=100*D.daily.filter(r=>r[9]<=dev/100+1e-6).length/D.daily.length;
@@ -153,7 +182,7 @@ function weighted(){
   if(state.w.some((_,i)=>!$('w'+i).validity.valid||$('w'+i).value==='')||Math.abs(sum-100)>.00001){
     html('weighted',`<span class="warn" role="alert">Укажите веса от 0 до 100%. Их сумма должна равняться 100% (сейчас ${fmt(sum,1)}%).</span>`);return;
   }
-  const v=rows.map(r=>project(fact(r)));
+  const v=rows().map(r=>project(fact(r)));
   const avg=key=>v.reduce((s,p,i)=>s+p[key]*state.w[i]/100,0);
   html('weighted',`<div class="row"><b>По заданным весам</b><span>Акции ${tone(avg('ret'))}</span><span>ОФЗ ${tone(avg('bond'))}</span><span>Акции − ОФЗ ${tone(avg('diff'),pp(avg('diff')))}</span></div>
   <p>Веса сценариев можно изменить. Сумма должна равняться 100%. Ручное изменение факторов создаёт отдельный сценарий и сохраняет четыре исходных варианта.</p>`);

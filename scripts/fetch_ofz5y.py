@@ -75,7 +75,7 @@ def fetch_zcyc_last_row(date_str):
     return dict(zip(cols, rows[-1]))
 
 
-def compute_ofz5y_from_row(row):
+def compute_ofz5y_from_row(row, term=5.0):
     if row is None:
         return None
     try:
@@ -88,7 +88,7 @@ def compute_ofz5y_from_row(row):
         if b0 is None or tau is None or tau == 0:
             return None
         g = [(_g(f"g{i}", f"G{i}") or 0.0) for i in range(1, 10)]
-        return float(kbd_yield_pct(5.0, b0, b1 or 0.0, b2 or 0.0, tau, g))
+        return float(kbd_yield_pct(term, b0, b1 or 0.0, b2 or 0.0, tau, g))
     except Exception:
         return None
 
@@ -124,10 +124,14 @@ def main():
     results = {}
     t0 = time.time()
 
+    long_yields = {}
+
     def _work(d):
         try:
             row = fetch_zcyc_last_row(d)
             y = compute_ofz5y_from_row(row)
+            # The 10-year point of the same curve gives the 10Y-5Y spread used for scenario yields.
+            long_yields[d] = compute_ofz5y_from_row(row, 10.0)
             return d, y
         except Exception:
             return d, None
@@ -155,6 +159,19 @@ def main():
     out = out.sort_values("date").reset_index(drop=True)
     out.to_csv(cache_path, index=False)
     print(f"сохранил {len(out)} строк в ofz5y_cache.csv, время {time.time()-t0:.0f}с")
+    save_long(long_yields)
+
+
+def save_long(values):
+    """Append 10-year yields to ofz10y_cache.csv; only dates fetched in this run are known."""
+    path = Path(f"{WORKDIR}/ofz10y_cache.csv")
+    new = pd.DataFrame({"date": list(values), "ofz10y": list(values.values())}).dropna()
+    if new.empty:
+        return
+    book = pd.concat([pd.read_csv(path), new]) if path.exists() else new
+    book = book.drop_duplicates("date", keep="last").sort_values("date")
+    book.to_csv(path, index=False)
+    print(f"ОФЗ 10 лет: {len(book)} дат, последняя {book.date.iloc[-1]} {book.ofz10y.iloc[-1]:.2f}%")
 
 
 if __name__ == "__main__":

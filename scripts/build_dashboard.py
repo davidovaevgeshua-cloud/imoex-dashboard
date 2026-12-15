@@ -42,10 +42,11 @@ def archive(f, snapshot, coefficients, persist, built):
     book = pd.read_csv(path) if path.exists() else pd.DataFrame()
     const, oil, fx, rate = coefficients
     rows = []
-    for scenario in snapshot["scenarios_6m"]:
-        log_oil = np.log((s["urals_ma3m"]+scenario["urals"])/2)
-        fair = np.exp(const+oil*log_oil+fx*np.log(scenario["usdrub"])+rate*scenario["ofz5y"])
-        for h in HORIZONS:
+    for h in HORIZONS:
+        # Report presets differ by horizon (nearest report column).
+        for scenario in snapshot["presets"][str(h)]:
+            log_oil = np.log((s["urals_ma3m"]+scenario["urals"])/2)
+            fair = np.exp(const+oil*log_oil+fx*np.log(scenario["usdrub"])+rate*scenario["ofz5y"])
             dev = s["dev_pct"]/100*np.exp(-snapshot["reversion"]["gamma"]*21*h)
             rows.append(dict(date=s["date"], model=MODEL, name=scenario["name"], months=h,
                              start=s["imoex"], target=round(fair*(1+dev), 2), built_msk=built))
