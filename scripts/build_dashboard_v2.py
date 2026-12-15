@@ -402,11 +402,11 @@ interactive_html = f"""
     <div class="result-value">{scen['starting']['imoex']:,.0f}</div>
   </div>
   <div class="result-card">
-    <div class="result-label">Fair value на конец периода</div>
+    <div class="result-label">Сценарная fair value IMOEX</div>
     <div class="result-value" id="fair-A">—</div>
   </div>
   <div class="result-card highlight-card">
-    <div class="result-label">Прогноз IMOEX</div>
+    <div class="result-label">Прогноз IMOEX на конец периода</div>
     <div class="result-value" id="imoex-proj-A">—</div>
     <div class="result-sub" id="ret-A">—</div>
   </div>
