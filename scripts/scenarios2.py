@@ -41,7 +41,7 @@ def project(urals, usdrub, ofz, days, mode="ecm"):
 # Sell-side macro forecast (tables "Базовый сценарий" and "Оптимистичный/Пессимистичный сценарий РФ",
 # market data as of 30.11.2026). Values: Urals $/bbl, USD/RUB, nominal OFZ 10Y yield %.
 REPORT = {
-    "2027": {"Пессимистичный": (40, 105, 18.5), "Базовый": (60, 90, 15.5), "Оптимистичный": (50, 90, 12.5)},
+    "2027": {"Пессимистичный": (40, 90, 18.5), "Базовый": (60, 90, 15.5), "Оптимистичный": (50, 90, 12.5)},
 }
 # Only the end-2027 forecast is used, for every dashboard horizon (months).
 HORIZON_COLUMN = {1: "2027", 3: "2027", 6: "2027", 12: "2027", 24: "2027"}
