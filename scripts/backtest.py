@@ -2,7 +2,7 @@
 Бэктест стратегии "покупать ниже fair value, продавать/шортить выше".
 
 Ключевые принципы честного бэктеста:
-  1. Expanding window: модель A переоценивается на каждый день ТОЛЬКО по прошлым данным.
+  1. Expanding window: модель (Brent $, USD/RUB, ОФЗ) переоценивается на каждый день ТОЛЬКО по прошлым данным.
   2. Первые ~1000 дней используются как burn-in для стабилизации коэффициентов.
   3. Сигнал на день t → позиция открывается на закрытии дня t → доход считается на день t+1.
   4. Комиссии моделируем как round-trip 0.1% (2×0.05%), проскальзывание учтено.
@@ -27,19 +27,21 @@ WORKDIR = _os.environ.get("WORKDIR", "/home/user/workspace")
 
 df = pd.read_csv(f"{WORKDIR}/imoex_factors.csv", parse_dates=["date"])
 df = df.sort_values("date").reset_index(drop=True)
-df = df.dropna(subset=["imoex", "brent_rub_ma3m", "ofz5y"]).reset_index(drop=True)
+# Same sample as the published model (the 63-session ruble Brent mean starts on the same day).
+df = df.dropna(subset=["imoex", "brent_ma3m", "brent_rub_ma3m", "usdrub", "ofz5y"]).reset_index(drop=True)
 df["log_imoex"] = np.log(df["imoex"])
-df["log_oil"] = np.log(df["brent_rub_ma3m"])
+df["log_oil"] = np.log(df["brent_ma3m"])
+df["log_fx"] = np.log(df["usdrub"])
 
 n = len(df)
 
 # ===== Expanding window: fair value на каждую дату по прошлым данным =====
 BURNIN = 1000  # ~4 года на обучение стартовой модели
 fair_expanding = np.full(n, np.nan)
-beta_hist = np.full((n, 3), np.nan)  # const, b_oil, b_ofz
+beta_hist = np.full((n, 4), np.nan)  # const, b_oil, b_fx, b_ofz
 
 # Матрица X с константой (для всей выборки — используем срезы)
-X_all = np.column_stack([np.ones(n), df["log_oil"].values, df["ofz5y"].values])
+X_all = np.column_stack([np.ones(n), df["log_oil"].values, df["log_fx"].values, df["ofz5y"].values])
 y_all = df["log_imoex"].values
 
 for t in range(BURNIN, n):
@@ -59,7 +61,8 @@ pd.DataFrame({
     "date": df["date"],
     "beta_const": beta_hist[:, 0],
     "beta_oil": beta_hist[:, 1],
-    "beta_ofz": beta_hist[:, 2],
+    "beta_fx": beta_hist[:, 2],
+    "beta_ofz": beta_hist[:, 3],
     "fair_expanding": fair_expanding,
     "deviation_pct": df["dev"] * 100,
 }).to_csv(f"{WORKDIR}/expanding_model.csv", index=False)

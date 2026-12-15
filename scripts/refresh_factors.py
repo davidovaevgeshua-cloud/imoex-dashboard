@@ -30,6 +30,8 @@ rates = erp.ofz5y.combine_first(series("ofz5y_cache").ofz5y)
 rates = rates.combine_first(old.loc[old.index < rates.index.min(), "ofz5y"])
 f["ofz5y"] = rates.dropna().reindex(f.index, method="ffill")
 f["brent_rub"] = f.brent * f.usdrub
+# Model factor: Brent in dollars averaged over 63 sessions (USD/RUB enters separately).
+f["brent_ma3m"] = f.brent.rolling(63, min_periods=30).mean()
 f["brent_rub_ma3m"] = f.brent_rub.rolling(63, min_periods=30).mean()
 f["usdrub_yahoo"] = old.usdrub_yahoo
 f["cnyrub"] = series("cnyrub_moex").cnyrub

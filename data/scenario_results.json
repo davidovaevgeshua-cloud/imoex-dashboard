@@ -3,19 +3,18 @@
     "date": "2026-12-15",
     "imoex": 2215.38,
     "brent": 85.11,
+    "brent_ma3m": 99.06603174603174,
     "usdrub": 83.4818,
     "ofz5y": 16.7788,
-    "fair_A": 2644.361304829002,
-    "fair_B": 2913.638748969893,
-    "dev_A_pct": -16.222492139996813,
-    "dev_B_pct": -23.965179252807513
+    "fair": 2512.5161696315636,
+    "dev_pct": -11.826239099393964
   },
   "reversion": {
-    "gamma": 0.0028333947841134768,
-    "half_life_days": 244.63487560799607,
-    "reversion_3m": 16.347918163486064,
-    "reversion_6m": 30.023292044171757,
-    "reversion_12m": 51.032603436647236
+    "gamma": 0.007951612954302637,
+    "half_life_days": 87.17063878025925,
+    "reversion_3m": 39.40462500991951,
+    "reversion_6m": 63.28200529811529,
+    "reversion_12m": 86.51788865072365
   },
   "scenarios_6m": [
     {
@@ -23,40 +22,32 @@
       "brent": 55,
       "usdrub": 100,
       "ofz5y": 17.0,
-      "return_6m_A_ecm": -5.8,
-      "return_6m_A_full": 6.26,
-      "return_6m_B_ecm": 4.39,
-      "return_6m_B_full": 25.42
+      "return_6m_ecm": 24.2,
+      "return_6m_full": 29.84
     },
     {
       "name": "Базовый",
       "brent": 68,
       "usdrub": 92,
       "ofz5y": 14.0,
-      "return_6m_A_ecm": 9.1,
-      "return_6m_A_full": 23.07,
-      "return_6m_B_ecm": 2.52,
-      "return_6m_B_full": 23.18
+      "return_6m_ecm": 31.48,
+      "return_6m_full": 37.45
     },
     {
       "name": "Оптимистичный",
       "brent": 80,
       "usdrub": 85,
       "ofz5y": 12.0,
-      "return_6m_A_ecm": 20.4,
-      "return_6m_A_full": 35.82,
-      "return_6m_B_ecm": 1.33,
-      "return_6m_B_full": 21.74
+      "return_6m_ecm": 33.36,
+      "return_6m_full": 39.41
     },
     {
       "name": "Статус-кво",
       "brent": 85.11,
       "usdrub": 83.4818,
       "ofz5y": 16.7788,
-      "return_6m_A_ecm": 1.59,
-      "return_6m_A_full": 14.6,
-      "return_6m_B_ecm": 7.42,
-      "return_6m_B_full": 29.06
+      "return_6m_ecm": 6.34,
+      "return_6m_full": 11.17
     }
   ],
   "ofz_carry_6m_pct": 8.064240153715986,

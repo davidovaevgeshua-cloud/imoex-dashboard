@@ -19,29 +19,33 @@ const line=(name,value)=>`<div class="line"><span>${name}</span><b>${value}</b><
 const table=(heads,items,mark=-1)=>`<div class="scroll"><table><thead><tr>${heads.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${items.map((r,i)=>`<tr class="${i===mark?'mark':''}">${r.map((v,j)=>`<td data-key="${heads[j]}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 const html=(id,s)=>{$(id).innerHTML=s};
 const text=(id,s)=>{$(id).textContent=s};
-const current=D.daily.at(-1), ma=current[7], lastERP=D.erp.at(-1);
-const defaultState=()=>({model:'A',h:6,values:fact(rows[1]),w:rows.map(r=>Math.round(S.weights[r.name]*100)),divs:false,repr:false});
+// D.daily columns: date, IMOEX, fair value, Brent, USD/RUB, OFZ 5Y, Brent 63-session mean ($), Brent in rubles, its 63-session mean, deviation.
+const current=D.daily.at(-1), ma=current[6], lastERP=D.erp.at(-1);
+const [K0,KOIL,KFX,KRATE]=D.coef;
+const defaultState=()=>({h:6,values:fact(rows[1]),w:rows.map(r=>Math.round(S.weights[r.name]*100)),divs:false,repr:false});
 let state=defaultState(), tab='overview';
 const valid=(v,i)=>Number.isFinite(v)&&v>=limits[i][0]&&v<=limits[i][1];
 function decode(raw){
   const a=JSON.parse(raw);
-  if(!a||!['A','B'].includes(a.model)||!H.includes(a.h)||!Array.isArray(a.values)||a.values.length!==3||!a.values.every(valid)||
+  // Older links may still carry a model field; it is ignored.
+  if(!a||!H.includes(a.h)||!Array.isArray(a.values)||a.values.length!==3||!a.values.every(valid)||
     !Array.isArray(a.w)||a.w.length!==4||!a.w.every(n=>Number.isFinite(n)&&n>=0&&n<=100)||
     typeof a.divs!=='boolean'||typeof a.repr!=='boolean')throw Error('state');
-  return {model:a.model,h:a.h,values:a.values,w:a.w,divs:a.divs,repr:a.repr};
+  return {h:a.h,values:a.values,w:a.w,divs:a.divs,repr:a.repr};
 }
 const hash=new URLSearchParams(location.hash.slice(1));
 try{if(hash.has('s'))state=decode(hash.get('s'))}catch{notify('Некорректная ссылка. Показан базовый сценарий.')}
 if(Object.hasOwn(titles,hash.get('tab')))tab=hash.get('tab');
 function notify(msg){text('toast',msg);$('toast').hidden=false;clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').hidden=true,3500)}
-function project([br,fx,rate]=state.values,model=state.model){
-  const [a,b,c]=D.models[model], years=state.h/12;
-  const fair=Math.exp(a+b*Math.log((ma+br*fx)/2)+c*rate);
+const logFair=([br,fx,rate])=>K0+KOIL*Math.log((ma+br)/2)+KFX*Math.log(fx)+KRATE*rate;
+function project(values=state.values){
+  const years=state.h/12;
+  const fair=Math.exp(logFair(values));
   const remaining=Math.exp(-S.reversion.gamma*21*state.h);
-  const price=fair*(1+N['dev_'+model+'_pct']/100*remaining);
+  const price=fair*(1+N.dev_pct/100*remaining);
   const change=(price/N.imoex-1)*100;
   const div=state.divs&&D.dps!=null?D.dps/N.imoex*100*years:0;
-  const initial=1+N.ofz5y/100;
+  const initial=1+N.ofz5y/100, rate=values[2];
   const bond=100*((state.repr?initial**5/(1+rate/100)**(5-years):initial**years)-1);
   return {fair,price,change,div,ret:change+div,bond,diff:change+div-bond,remaining};
 }
@@ -64,7 +68,6 @@ function bindInputs(){
     w.oninput=()=>{if(w.validity.valid&&w.value!=='')state.w[i]=w.valueAsNumber;weighted()};
     w.onchange=()=>{w.value=state.w[i];weighted()};
   });
-  $('model').onchange=e=>{state.model=e.target.value;refresh(true)};
   for(const key of ['divs','repr'])$(key).onchange=e=>{state[key]=e.target.checked;refresh()};
   $('reset').onclick=()=>{state=defaultState();refresh(true)};
   $('goal').oninput=inverse;
@@ -98,7 +101,6 @@ function bindInputs(){
 }
 function mark(button,on){button.classList.toggle('active',on);button.setAttribute('aria-pressed',String(on))}
 function sync(){
-  $('model').value=state.model;
   document.querySelectorAll('[data-h]').forEach(b=>mark(b,+b.dataset.h===state.h));
   document.querySelectorAll('#presets button').forEach((b,i)=>mark(b,i===active()));
   state.values.forEach((n,i)=>{
@@ -110,7 +112,7 @@ function sync(){
   for(const key of ['divs','repr'])$(key).checked=state[key];
 }
 function overview(){
-  const p=project(), v=D.validation[state.model+state.h];
+  const p=project(), v=D.validation[state.h];
   const [lo,hi]=v.range.map(x=>money(x*p.price));
   const chg=(N.imoex/D.daily.at(-2)[1]-1)*100;
   html('metrics',metric('IMOEX сейчас',fmt(N.imoex),tone(chg)+' за сессию')+
@@ -133,19 +135,18 @@ function overview(){
       fmt(rows[i].ofz5y)+'%',money(q.price),
       `<div class="bar ${color(q.ret)}"><span><i style="left:${q.ret<0?50-w:50}%;width:${w}%"></i></span>${tone(q.ret)}</div>`,pct(q.bond),tone(q.diff,pp(q.diff))];
   });
-  text('scope',`Модель ${state.model} · ${state.h} мес. · ${state.divs?'с дивидендами':'ценовой индекс'}`);
+  text('scope',`${state.h} мес. · ${state.divs?'с дивидендами':'ценовой индекс'}`);
   html('compare',table(['Сценарий','Brent, $','USD/RUB','ОФЗ 5 лет','IMOEX','Акции','ОФЗ','Акции − ОФЗ'],tableRows,active()));
   weighted();
-  const a=N['fair_'+state.model], dev=N['dev_'+state.model+'_pct'];
-  const pc=100*D.daily.filter(r=>r[state.model==='A'?9:10]<=dev/100+1e-6).length/D.daily.length;
+  const a=N.fair, dev=N.dev_pct;
+  const pc=100*D.daily.filter(r=>r[9]<=dev/100+1e-6).length/D.daily.length;
   html('value',`<h2>Оценка на текущую дату</h2>${line('Равновесный уровень',money(a)+' п.')}${line('Отклонение индекса',pct(dev))}${line('Исторический перцентиль',fmt(pc,1)+'%')}${line('Закрытие отклонения за '+state.h+' мес.',fmt((1-p.remaining)*100,1)+'%')}
   <p>В ${fmt(pc,1)}% наблюдений с ${date(D.daily[0][0])} отклонение было таким же или ниже. Коэффициенты оценены на всей истории.</p>`);
-  const [,b,c]=D.models[state.model];
-  html('weekly','<h2>Изменение равновесной оценки</h2>'+table(['За период','Нефть в ₽','ОФЗ','Всего'],[5,21].map(n=>{
-    const r=D.daily.at(-n-1),oil=b*Math.log(ma/r[7]),rate=c*(N.ofz5y-r[6]),sum=oil+rate;
+  html('weekly','<h2>Изменение равновесной оценки</h2>'+table(['За период','Brent, $','USD/RUB','ОФЗ','Всего'],[5,21].map(n=>{
+    const r=D.daily.at(-n-1),oil=KOIL*Math.log(ma/r[6]),fx=KFX*Math.log(current[4]/r[4]),rate=KRATE*(current[5]-r[5]),sum=oil+fx+rate;
     const k=100*(sum?Math.expm1(sum)/sum:1);
-    return [n+' сессий',pp(oil*k),pp(rate*k),tone(Math.expm1(sum)*100)];
-  }))+'<p>Вклад рублёвой цены Brent и ставки при неизменных коэффициентах. Изменение рыночного индекса за те же периоды — '+[5,21].map(n=>pct((N.imoex/D.daily.at(-n-1)[1]-1)*100)).join(' и ')+'.</p>');
+    return [n+' сессий',pp(oil*k),pp(fx*k),pp(rate*k),tone(Math.expm1(sum)*100)];
+  }))+'<p>Вклад средней цены Brent, курса и ставки при неизменных коэффициентах. Изменение рыночного индекса за те же периоды — '+[5,21].map(n=>pct((N.imoex/D.daily.at(-n-1)[1]-1)*100)).join(' и ')+'.</p>');
 }
 function weighted(){
   const sum=state.w.reduce((a,b)=>a+b,0);
@@ -158,30 +159,37 @@ function weighted(){
   <p>Веса сценариев можно изменить. Сумма должна равняться 100%. Ручное изменение факторов создаёт отдельный сценарий и сохраняет четыре исходных варианта.</p>`);
 }
 function scenarios(){
-  const p=project(), a=project(state.values,'A'),b=project(state.values,'B');
   text('heatCaption',`Brent ($) по строкам, ОФЗ (%) по столбцам. USD/RUB ${fmt(state.values[1])} · ${state.h} мес. · ${state.divs?'с дивидендами':'без дивидендов'}. Выберите ячейку, чтобы применить её параметры.`);
   const rates=[10,12,14,16,18,20];
   html('heat',table(['$ / %',...rates],[45,55,65,75,85,95,105].map(oil=>[oil,...rates.map(rate=>{
     const v=project([oil,state.values[1],rate]).ret;
     return `<button data-heat="${oil},${rate}" aria-label="Brent ${oil}, ОФЗ ${rate}%, доходность ${pct(v,1)}" style="background:color-mix(in srgb,var(--${color(v)}) ${Math.min(38,5+Math.abs(v))}%,var(--card))">${signed(v,1)}</button>`;
   })])));
-  html('modelDiff','<h2>Чувствительность к выбору модели</h2>'+table(['Модель','Равновесие','Прогноз','Акции','Акции − ОФЗ'],[a,b].map((r,i)=>[i?'B · после 24.02.2022':'A · весь период',money(r.fair),money(r.price),tone(r.ret),pp(r.diff)]),state.model==='A'?0:1)+
-    `<p>Расхождение целей составляет ${money(Math.abs(a.price-b.price))} п. Модель B допускает изменение связи со ставкой и нефтью с 24 февраля 2022 года. Обе используют скорость возврата из модели A.</p>`);
+  // Contribution of each factor to the move from today's fair value to the scenario fair value.
+  const [br,fx,rate]=state.values, now=[current[3],current[4],current[5]];
+  const parts=[KOIL*(Math.log((ma+br)/2)-Math.log(ma)),KFX*(Math.log(fx)-Math.log(now[1])),KRATE*(rate-now[2])];
+  const sum=parts.reduce((a,b)=>a+b,0), k=100*(sum?Math.expm1(sum)/sum:1);
+  html('modelDiff','<h2>Вклад факторов в сценарий</h2>'+table(['Фактор','Сейчас','Сценарий','Вклад в fair value'],
+    [['Brent, $',fmt(now[0]),fmt(br),pp(parts[0]*k)],['USD/RUB',fmt(now[1]),fmt(fx),pp(parts[1]*k)],['ОФЗ 5 лет, %',fmt(now[2]),fmt(rate),pp(parts[2]*k)],
+     ['Итого','','',tone(Math.expm1(sum)*100)]])+
+    `<p>Изменение fair value относительно текущего: Brent +10% — ${pct(100*Math.expm1(KOIL*Math.log(1.1)),1)} при полном переходе средней за 63 сессии, USD/RUB +10% — ${pct(100*Math.expm1(KFX*Math.log(1.1)),1)}, ОФЗ +1 п.п. — ${pct(100*Math.expm1(KRATE),1)}. В сценарии для Brent берётся полусумма текущей средней и заданной цены.</p>`);
   inverse();
 }
 function inverse(){
   const goal=$('goal').valueAsNumber;
   document.querySelectorAll('#targets button').forEach(b=>mark(b,+b.textContent===goal));
   if(!$('goal').validity.valid||!Number.isFinite(goal)){text('inverse','Укажите цель от 1 до 20 000 пунктов.');return}
-  const [a,b,c]=D.models[state.model],[br,fx,rate]=state.values;
+  const [br,fx,rate]=state.values;
   const p=project();
   const required=x=>Math.log(x*p.fair/p.price);
-  const oil=x=>2*Math.exp((required(x)-a-c*rate)/b)-ma;
-  const values=[oil(goal)/fx,oil(goal)/br,(required(goal)-a-b*Math.log((ma+br*fx)/2))/c];
+  // Solve the fair value equation for one factor, keeping the other two at the scenario values.
+  const oilTerm=K0+KFX*Math.log(fx)+KRATE*rate, fxTerm=K0+KOIL*Math.log((ma+br)/2)+KRATE*rate;
+  const oil=x=>2*Math.exp((required(x)-oilTerm)/KOIL)-ma;
+  const values=[oil(goal),Math.exp((required(goal)-fxTerm)/KFX),(required(goal)-fxTerm+KRATE*rate-KFX*Math.log(fx))/KRATE];
   const parity=N.imoex*(1+(p.bond-p.div)/100);
   html('inverse',values.map((v,i)=>line(names[i],valid(v,i)?`<button class="link" data-solve="${i}" data-value="${v}">${fmt(v)} →</button>`:'Вне диапазона')).join('')+
     line('Равенство доходности акций и ОФЗ',money(parity)+' п.')+
-    `<p>При выбранной ставке и курсе для равенства доходностей ${oil(parity)>0?'нужен Brent около $'+fmt(oil(parity)/fx):'нет решения с положительной ценой Brent'}. Для расчёта цели дивиденды не входят в уровень индекса.</p>`);
+    `<p>При выбранной ставке и курсе для равенства доходностей ${oil(parity)>0?'нужен Brent около $'+fmt(oil(parity)):'нет решения с положительной ценой Brent'}. Для расчёта цели дивиденды не входят в уровень индекса.</p>`);
 }
 
 // Responsive, dependency-free series. Cursor and keyboard use the same observation index.
@@ -265,8 +273,7 @@ function chart(id,title,source,series,unit='',initial=12,tail=''){
   const observer=new ResizeObserver(draw);observer.observe(graph);plots.set(id,observer);draw();
 }
 function mainChart(){
-  const model=state.model;
-  chart('overviewChart','Индекс и равновесная оценка',D.daily,[[1,'IMOEX'],[model==='A'?2:3,'Модель '+model]],'Пункты',12,'<hr><div id="rangeInfo"></div>');
+  chart('overviewChart','Индекс и равновесная оценка',D.daily,[[1,'IMOEX'],[2,'Fair value']],'Пункты',12,'<hr><div id="rangeInfo"></div>');
 }
 function drivers(){
   const erp=lastERP;
@@ -274,12 +281,12 @@ function drivers(){
     metric('P/E NTM',fmt(erp[2])+'×','На '+date(erp[0]))+
     metric('Премия за риск',fmt(100*erp[3])+'%','Прибыль / индекс − ОФЗ')+
     metric('Дивиденды NTM',erp[5]==null?'—':fmt(100*erp[5])+'%',erp[4]==null?'Нет прогноза':fmt(erp[4])+' п. по данным ERP'));
-  chart('oilChart','Нефть в рублях',D.daily,[[8,'Brent × USD/RUB'],[7,'Средняя за 63 сессии']],'₽ за баррель');
-  chart('ratesChart','Доходность ОФЗ',D.daily,[[6,'ОФЗ 5 лет']],'Годовых, %');
-  chart('fxChart','Курс доллара',D.daily,[[5,'USD/RUB']],'Рублей за доллар');
-  chart('brentChart','Фьючерс Brent',D.daily,[[4,'Brent · FORTS']],'$ за баррель');
+  chart('oilChart','Brent в долларах',D.daily,[[3,'Brent · FORTS'],[6,'Средняя за 63 сессии · фактор модели']],'$ за баррель');
+  chart('ratesChart','Доходность ОФЗ',D.daily,[[5,'ОФЗ 5 лет']],'Годовых, %');
+  chart('fxChart','Курс доллара',D.daily,[[4,'USD/RUB']],'Рублей за доллар');
+  chart('brentChart','Нефть в рублях',D.daily,[[7,'Brent × USD/RUB'],[8,'Средняя за 63 сессии']],'₽ за баррель · справочно');
   chart('peChart','Мультипликатор P/E',D.erp,[[2,'P/E NTM']],'Цена / прогноз прибыли',0);
-  chart('devChart','Отклонение от fair value',D.daily,[[9,'Модель A',100],[10,'Модель B',100]],'Проценты',60);
+  chart('devChart','Отклонение от fair value',D.daily,[[9,'Отклонение',100]],'Проценты',60);
   chart('epsChart','Прогнозы на 12 месяцев',D.erp,[[1,'Прибыль'],[4,'Дивиденды']],'Пункты · ERP',0);
   chart('erpChart','Оценка акций',D.erp,[[3,'Премия за риск',100],[5,'Дивдоходность',100]],'Проценты · ERP',0);
   const spot=D.market.spot;
@@ -323,30 +330,35 @@ function geoView(){
   '<p>Недельная регрессия изменения индекса на одновременные изменения ОФЗ, рублёвой цены Brent и вероятности события. Для последнего столбца коэффициенты оценены на наблюдениях до 31.12.2025. Состав недель различается. Это проверка объясняющей силы.</p>');
 }
 function quality(){
-  const m=state.model,h=state.h,v=D.validation[m+h], day=D.model.model_D_walkforward;
-  html('testSummary',`<h2>Проверка прогнозов · модель ${m}</h2><p>Переоценка каждые пять торговых сессий на истории по дату расчёта включительно. В сценарии «Статус-кво» цены факторов сохраняются. Для сравнения взят неизменный индекс.</p>`+
-    table(['Горизонт','Расчётов','Верный знак','Ошибка модели, п.п.','Без изменения, п.п.'],H.map(n=>{
-      const r=D.validation[m+n];return [n+' мес.',r.n,fmt(r.hit,1)+'%',fmt(r.mae),fmt(r.naive)];
-    }),H.indexOf(h))+`<p>Средняя абсолютная ошибка доходности на ${h} мес. ${v.mae<v.naive?'меньше':'больше'} на ${fmt(Math.abs(v.mae-v.naive))} п.п. Период с ${date(v.first)} по ${date(v.last)}. Окна перекрываются, поэтому оценки зависимы. История котировок может содержать поздние исправления.</p>`);
+  const h=state.h,v=D.validation[h], day=D.model.walkforward_1d;
+  html('testSummary',`<h2>Проверка прогнозов</h2><p>Переоценка каждые пять торговых сессий на истории по дату расчёта включительно. В сценарии «Статус-кво» цены факторов сохраняются. Для сравнения взят неизменный индекс.</p>`+
+    table(['Горизонт','Расчётов','Верный знак','Ошибка модели, п.п.','Без изменения, п.п.','R² вне выборки'],H.map(n=>{
+      const r=D.validation[n];return [n+' мес.',r.n,fmt(r.hit,1)+'%',fmt(r.mae),fmt(r.naive),tone(100*r.r2,pct(100*r.r2,1))];
+    }),H.indexOf(h))+`<p>Средняя абсолютная ошибка доходности на ${h} мес. ${v.mae<v.naive?'меньше':'больше'} на ${fmt(Math.abs(v.mae-v.naive))} п.п. Период с ${date(v.first)} по ${date(v.last)}. R² вне выборки — доля квадратичной ошибки прогноза «без изменения», которую устраняет модель; отрицательное значение означает, что модель хуже. Окна перекрываются, поэтому оценки зависимы: независимых периодов на этом горизонте около ${fmt(v.n*5/21/h,0)}. История котировок может содержать поздние исправления.</p>`);
   chart('testChart','Прогноз и факт на дату исполнения',v.rows.map(([from,to,start,target,actual])=>[to,target,actual,start]),[[2,'Факт'],[1,'Прогноз'],[3,'Без изменения']],'Пункты · '+h+' мес.',0,
     '<details><summary>Посмотреть последние 12 расчётов</summary>'+table(['Расчёт','Проверка','Начало','Прогноз','Факт'],v.rows.slice(-12).reverse().map(r=>[date(r[0]),date(r[1]),...r.slice(2).map(money)]))+'</details>');
-  const book=D.archive.filter(r=>r[1]===m&&r[3]===h);
+  const book=D.archive.filter(r=>r[2]===h);
   html('history','<h2>Архив опубликованных сценариев</h2><p>Сохраняется первый выпуск на дату торгов. Последующие обновления котировок могут менять текущий расчёт. Факт появится через '+h*21+' сессий. Изначальные цели остаются без изменений.</p>'+
-    (book.length?table(['Выпуск, МСК','Сценарий','Индекс','Цель','Дата факта','Факт'],book.slice(-16).reverse().map(r=>[r[8],r[2],money(r[4]),money(r[5]),date(r[6]),r[7]===null?'Ожидается':money(r[7])])):'<p>Архив будет заполнен при следующей публикации.</p>')+
+    (book.length?table(['Выпуск, МСК','Сценарий','Индекс','Цель','Дата факта','Факт'],book.slice(-16).reverse().map(r=>[r[7],r[1],money(r[3]),money(r[4]),date(r[5]),r[6]===null?'Ожидается':money(r[6])])):'<p>Архив будет заполнен при следующей публикации.</p>')+
     '<p><a href="data/forecast_archive.csv" download>Все цели в CSV</a> · <a href="data/validation.csv" download>Ретроспективный тест в CSV</a></p>');
   const tests={eps_fwd:'Пересмотр EPS',erp:'Премия за риск',dy:'Дивдоходность',p12:'Геофактор',discount:'Дисконт Urals',real:'Реальная ставка'};
   html('newFactors','<h2>Проверка новых факторов</h2><p>Ошибка прогноза на месяц в п.п. Меньшее значение лучше.</p>'+
     table(['Фактор','Расчётов','Без него','С ним'],D.tests.map(([k,n,x,y])=>[tests[k],n,fmt(x),fmt(y)]))+
-    '<p>Базовые переменные — изменения за 21 сессию индекса, рублёвой нефти и ставки. Для каждого фактора выбран общий ряд дат с базой. Использованы только завершённые периоды обучения. Ряды EPS и DPS из ERP восстановлены по ревизиям и могут учитывать поздние сведения. Тест исследовательский, автоматического включения факторов в прогноз нет.</p>');
+    '<p>Базовые переменные — изменения за 21 сессию индекса, средней цены Brent, курса и ставки. Для каждого фактора выбран общий ряд дат с базой. Использованы только завершённые периоды обучения. Ряды EPS и DPS из ERP восстановлены по ревизиям и могут учитывать поздние сведения. Тест исследовательский, автоматического включения факторов в прогноз нет.</p>');
   const strat={S4_long_thr3_rate_filter:'S4',BH_buy_hold:'Купить и держать',RF_ofz:'Ставка ОФЗ'};
   html('strategy','<h2>Стратегия S4</h2>'+line('Сигнал на следующую сессию',D.s4?'В индексе':'Вне индекса')+
     line('Отклонение на растущем окне',pct(D.s4Dev))+table(['Стратегия','Годовых','Макс. просадка'],D.strategies.filter(r=>strat[r.strategy]).map(r=>[strat[r.strategy],pct(r.CAGR_pct),pct(r.max_drawdown_pct)]))+
     `<p>С ${date(D.startStrategy)}. Условие входа — индекс ниже оценки более чем на 3%, рост ОФЗ за 20 сессий не больше 0,5 п.п. Вне позиции начисляется ставка ОФЗ без переоценки. Комиссия 0,05% за сторону. Дивиденды не включены.</p>`);
+  const mc=D.model.model.coefficients, co=D.model.cointegration;
   html('method',`<h2>Как устроена модель</h2>
-  <h3>Справедливая стоимость</h3><p>Логарифм индекса зависит от логарифма средней рублёвой цены Brent за 63 сессии и ставки ОФЗ 5 лет в процентах. Для сценария берётся полусумма текущего среднего и заданной цены Brent в рублях. Это упрощение для всех горизонтов. Модель A использует весь период, B допускает смену коэффициентов после 24.02.2022.</p>`+
-    table(['Модель','Константа','Нефть','Ставка','R²'],['A','B'].map(k=>[k,...D.models[k].map(x=>fmt(x,4)),fmt(D.model['model_'+k].r_squared,3)]))+
+  <h3>Справедливая стоимость</h3><p>Логарифм индекса зависит от трёх факторов с отдельными коэффициентами: логарифма средней цены Brent в долларах за 63 сессии, логарифма курса USD/RUB и ставки ОФЗ 5 лет в процентах. Коэффициенты оценены на всей истории с 2014 года. Для сценария по нефти берётся полусумма текущей средней и заданной цены Brent; курс и ставка входят по значениям сценария.</p>`+
+    table(['Фактор','Коэффициент','t-статистика','Смысл'],[['Константа',fmt(K0,4),fmt(mc.const.t,1),'—'],
+      ['ln Brent, $',fmt(KOIL,4),fmt(mc.log_brent_ma3m.t,1),'+1% Brent → '+pct(KOIL,2)],
+      ['ln USD/RUB',fmt(KFX,4),fmt(mc.log_usdrub.t,1),'+1% курса → '+pct(KFX,2)],
+      ['ОФЗ 5 лет',fmt(KRATE,4),fmt(mc.ofz5y.t,1),'+1 п.п. → '+pct(100*Math.expm1(KRATE),1)]])+
+    `<p>R² на уровнях ${fmt(D.model.model.r_squared,3)}. Тест Энгла–Грейнджера на коинтеграцию (устойчивую долгосрочную связь индекса и факторов): статистика ${fmt(co.stat,2)}, p-value ${fmt(co.p_value,3)}. t-статистики рассчитаны с поправкой Newey–West.</p>`+
     `<h3>Возврат к равновесию</h3><p>Текущее относительное отклонение умножается на exp(−γ × число сессий). Скорость γ = ${fmt(S.reversion.gamma,5)}. Полураспад — ${money(S.reversion.half_life_days)} сессий. Месяц принят равным 21 сессии. Доходность акций определяется относительно текущего IMOEX.</p>
-    <h3>Отдельная однодневная проверка ECM</h3><p>С ${date(day.test_start)} по ${date(day.test_end)} · ${day.n_test} дней. Для следующего дня изменения ставки и рублёвой нефти приняты нулевыми. Знак угадан в ${fmt(100*day.direction_hit_rate_ecm,1)}% случаев. Среднеквадратичная ошибка логарифма индекса ${fmt(day.rmse_log_ecm,5)} против ${fmt(day.rmse_log_random_walk,5)} при неизменной цене.</p>
+    <h3>Отдельная однодневная проверка ECM</h3><p>С ${date(day.test_start)} по ${date(day.test_end)} · ${day.n_test} дней. Для следующего дня изменения факторов приняты нулевыми. Знак угадан в ${fmt(100*day.direction_hit_rate_ecm,1)}% случаев. Среднеквадратичная ошибка логарифма индекса ${fmt(day.rmse_log_ecm,5)} против ${fmt(day.rmse_log_random_walk,5)} при неизменной цене.</p>
     <h3>Ориентир ОФЗ</h3><p>При постоянной ставке используется эффективная доходность за выбранный период. При переоценке рассчитывается продажа пятилетней бескупонной облигации по заданной доходности на оставшийся срок. Кривая принята плоской. Налоги, издержки и реинвестирование дивидендов в сценариях не учтены.</p>`);
 }
 function sources(){

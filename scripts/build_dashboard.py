@@ -12,6 +12,8 @@ from validation import walk, incremental_tests, HORIZONS
 
 ROOT = Path(os.environ["WORKDIR"])
 ASSETS = Path(__file__).parent / "ui"
+MODEL = "F"  # archive label of the model with separate Brent ($), USD/RUB and OFZ coefficients
+COEFFICIENTS = ["const", "log_brent_ma3m", "log_usdrub", "ofz5y"]
 
 
 def read(name):
@@ -33,30 +35,32 @@ def asdate(ts):
 
 
 def archive(f, snapshot, coefficients, persist, built):
-    """First published scenario targets per trading date. Do not backfill past forecasts."""
+    """First published scenario targets per trading date. Do not backfill past forecasts.
+    Rows labelled A or B were produced by the earlier model and stay in the CSV as history."""
     path = ROOT / "forecast_archive.csv"
     s = snapshot["starting"]
     book = pd.read_csv(path) if path.exists() else pd.DataFrame()
+    const, oil, fx, rate = coefficients
     rows = []
-    for model, (const, oil, rate) in coefficients.items():
-        for scenario in snapshot["scenarios_6m"]:
-            log_oil = np.log((f.brent_rub_ma3m.iloc[-1]+scenario["brent"]*scenario["usdrub"])/2)
-            fair = np.exp(const+oil*log_oil+rate*scenario["ofz5y"])
-            for h in HORIZONS:
-                dev = s[f"dev_{model}_pct"]/100*np.exp(-snapshot["reversion"]["gamma"]*21*h)
-                rows.append(dict(date=s["date"], model=model, name=scenario["name"], months=h,
-                                 start=s["imoex"], target=round(fair*(1+dev), 2), built_msk=built))
+    for scenario in snapshot["scenarios_6m"]:
+        log_oil = np.log((s["brent_ma3m"]+scenario["brent"])/2)
+        fair = np.exp(const+oil*log_oil+fx*np.log(scenario["usdrub"])+rate*scenario["ofz5y"])
+        for h in HORIZONS:
+            dev = s["dev_pct"]/100*np.exp(-snapshot["reversion"]["gamma"]*21*h)
+            rows.append(dict(date=s["date"], model=MODEL, name=scenario["name"], months=h,
+                             start=s["imoex"], target=round(fair*(1+dev), 2), built_msk=built))
     if persist:
         book = pd.concat([book,pd.DataFrame(rows)]).drop_duplicates(["date","model","name","months"])
         book.to_csv(path, index=False)
     if book.empty:
         return []
+    book = book[book.model == MODEL]
     dates = f.date.dt.strftime("%Y-%m-%d").tolist()
     pos = {d:i for i,d in enumerate(dates)}
     values = []
     for rec in book.itertuples():
         j = pos.get(rec.date, len(f)) + rec.months*21
-        values.append([rec.date,rec.model,rec.name,rec.months,rec.start,rec.target,
+        values.append([rec.date,rec.name,rec.months,rec.start,rec.target,
                        dates[j] if j<len(f) else None, float(f.imoex.iloc[j]) if j<len(f) else None, getattr(rec, "built_msk", rec.date)])
     return values
 
@@ -87,11 +91,7 @@ def snapshot(persist):
     assert now["date"] == asdate(f.date.iloc[-1]) == m["fair_value_now"]["date"]
     assert np.isclose(now["imoex"], f.imoex.iloc[-1])
     assert abs(sum(s["weights"].values()) - 1) < 1e-8
-    coeff = {}
-    for model in ["A","B"]:
-        b = m["model_"+model]["coefficients"]
-        coeff[model] = [b[k]["value"]+b.get(extra,{}).get("value",0)
-                        for k, extra in zip(["const","log_brent_rub_ma3m","ofz5y"],["post2022","oil_post","ofz_post"])]
+    coeff = [m["model"]["coefficients"][k]["value"] for k in COEFFICIENTS]
     erp = frame("erp_daily")
     erp = erp.loc[erp.date<=f.date.iloc[-1]].copy()
     erp["dps"] = erp.date.map(dps)
@@ -117,13 +117,13 @@ def snapshot(persist):
     msk = timezone(timedelta(hours=3))
     built = datetime.now(msk).strftime("%d.%m.%Y %H:%M")
     return dict(built=built, sources=dates,
-                warnings=os.getenv("FEED_WARNINGS",""), scenario=s, models=coeff,
+                warnings=os.getenv("FEED_WARNINGS",""), scenario=s, coef=coeff,
                 model=m, dps=dps(f.date.iloc[-1]), dpsDate=read("dps_revisions")[-1][0],
                 erp=series(erp, ["eps_fwd","pe","erp","dps","dy","imoex","ofz5y"],7),
                 market=market,
                 # Each array uses the same order as the series legend in ui/app.js.
-                daily=series(f, ["imoex","fair_value_A","fair_value_B","brent","usdrub","ofz5y",
-                                 "brent_rub_ma3m","brent_rub","deviation_A","deviation_B"],6),
+                daily=series(f, ["imoex","fair_value","brent","usdrub","ofz5y",
+                                 "brent_ma3m","brent_rub","brent_rub_ma3m","deviation"],6),
                 geo=series(geo, ["p_synthetic_raw","k12"],6), g=read("model_extended"),
                 decomp=series(decomp, ["r","c_eps","c_pe","c_ofz","c_geo","c_erp"]),
                 validation=validation, tests=incremental_tests(f,erp,geo,extra),
