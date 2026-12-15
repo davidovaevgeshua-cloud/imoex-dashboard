@@ -51,6 +51,9 @@ article,.metric,dialog{background:var(--card);border:1px solid var(--line);borde
 .metric>span{display:block;color:var(--muted);font-size:13px}
 .metric strong,.large{font-weight:650;display:block;font-size:clamp(23px,2.25vw,32px);line-height:1.3;letter-spacing:-.85px;margin:5px 0}
 .metric small{font-size:13px;display:block}
+.return-pair{display:flex;flex-wrap:wrap;gap:0 12px;color:var(--fg);font-weight:550}
+.return-pair span{white-space:nowrap}
+#metrics .metric:last-child>span{text-wrap:balance}
 .metric.accent{background:var(--blue);border-color:var(--blue)}
 .metric.accent,.metric.accent *{color:var(--card)}
 .metric.accent span{opacity:.94}
