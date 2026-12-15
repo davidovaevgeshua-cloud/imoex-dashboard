@@ -136,6 +136,8 @@ for key, label, x, sub in [
 by_year = []
 for y in sorted(set(w.index.year)):
     sub = w[w.index.year == y]
+    if len(sub.dropna(subset=["r", *BASE, "d_p12"])) < 20:
+        continue
     m, s, base = fit(sub, "d_p12")
     if m.nobs < 20:
         continue
@@ -150,14 +152,7 @@ p = main_m.params
 # 1) Δlog IMOEX = Δlog EPS NTM + Δlog P/E  (тождество)
 # 2) Δlog P/E = a + b1·ΔОФЗ5Y + b2·Δp12 + e;  e + a = премия за риск и прочее
 # EPS NTM — из ERP-дашборда (консенсус-прогноз прибыли индекса на 12 мес.)
-EPS_URL = "https://raw.githubusercontent.com/davidovaevgeshua-cloud/erp-dashboard/main/erp_daily.csv"
-EPS_CACHE = f"{WORKDIR}/eps_ntm_cache.csv"
-try:
-    eps = pd.read_csv(EPS_URL, parse_dates=["date"])[["date", "eps_fwd"]]
-    eps.to_csv(EPS_CACHE, index=False)
-except Exception as e:
-    print(f"EPS из ERP-дашборда недоступен ({e}), берём кэш")
-    eps = pd.read_csv(EPS_CACHE, parse_dates=["date"])
+eps = pd.read_csv(f"{WORKDIR}/erp_daily.csv", parse_dates=["date"])[["date", "eps_fwd"]]
 eps = eps.set_index("date")["eps_fwd"]
 
 de = d[["imoex", "ofz5y", "p12"]].join(eps, how="left")
@@ -202,7 +197,7 @@ print(f"\nРазложение с {DECOMP_START:%d.%m.%Y}: IMOEX {cum['r'].iloc[
 
 last = synth.dropna(subset=["p_synthetic_raw"]).iloc[-1]
 last_k = synth.dropna(subset=["k12"]).iloc[-1]
-p12_4w = w["p12"].iloc[-1] - w["p12"].iloc[-5]
+p12_4w = last.p_synthetic_raw - synth["p_synthetic_raw"].asof(last.name - pd.Timedelta(days=28))
 out = {
     "spec": "Δlog IMOEX ~ ΔОФЗ5Y + Δlog(Brent, руб.) + Δp12, недельные данные, HAC(4)",
     "coefficients": {n: {"value": float(main_m.params[n]), "se": float(main_m.bse[n]),
@@ -219,7 +214,7 @@ out = {
     "decomp_levels": {"eps_start": float(cum["eps_fwd"].iloc[0]), "eps_end": float(cum["eps_fwd"].iloc[-1]),
                       "pe_start": float(cum["pe"].iloc[0]), "pe_end": float(cum["pe"].iloc[-1]),
                       "ofz_start": float(cum["ofz5y"].iloc[0]), "ofz_end": float(cum["ofz5y"].iloc[-1]),
-                      "p12_start": float(cum["p12"].iloc[0]), "p12_end": float(cum["p12"].iloc[-1])},
+                      "p12_start": float(cum["p12"].iloc[0]), "p12_end": float(cum["p12"].dropna().iloc[-1])},
     "pe_model": {"spec": "Δlog P/E ~ ΔОФЗ5Y + Δp12, недельные данные, HAC(4)",
                  "r_squared": float(pe_m.rsquared), "n_obs": int(pe_m.nobs),
                  "n_rev_weeks": int(we["eps_rev"].sum()),

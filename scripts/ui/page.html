@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>IMOEX · Оценка индекса Мосбиржи</title>
+<meta name="description" content="Калькулятор индекса Мосбиржи, сценарии доходности, сравнение с ОФЗ и проверка прогнозов.">
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('ix-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch{}</script>
+<style>/*STYLES*/</style>
+</head><body>
+<header><div class="wrap top">
+  <div class="brand"><svg viewBox="0 0 36 36" width="36" height="36" aria-hidden="true"><rect width="36" height="36" rx="10" fill="#285bdd"/><path d="M8 26V16h5v10zm8 0V10h5v16zm8 0V6h5v20z" fill="#fff"/></svg>IMOEX <span>/</span><em>Аналитика</em></div>
+  <div class="actions">
+    <button id="sourcesBtn" class="quiet"><i id="dot"></i><span id="asof"></span></button>
+    <button id="share" aria-label="Скопировать ссылку на сценарий" title="Скопировать ссылку на сценарий"><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7 .5l4-4a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7-.5l-4 4a5 5 0 0 0 7 7L12 19"/></svg><span>Поделиться</span></button>
+    <button id="theme" aria-label="Сменить тему" title="Сменить тему"><svg viewBox="0 0 24 24"><path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z"/></svg></button>
+  </div>
+</div><nav class="wrap" aria-label="Разделы дашборда">
+    <button data-tab="overview">Обзор</button><button data-tab="scenarios">Сценарии</button><button data-tab="drivers">Факторы</button><button data-tab="geo">Геополитика</button><button data-tab="quality">Качество модели</button>
+</nav></header>
+<main class="wrap">
+  <div id="warning" hidden></div>
+  <div class="headline"><h1 id="pageTitle">Индекс Мосбиржи</h1>
+    <div class="toolbar">
+      <select aria-label="Модель" id="model"><option value="A">Модель A</option><option value="B">Модель B</option></select>
+      <div id="horizon" class="seg" aria-label="Горизонт в месяцах"></div>
+    </div>
+  </div>
+  <section id="workspace">
+    <div class="metrics" id="metrics" aria-live="polite"></div>
+    <aside class="definitions"><div><b>Fair value</b> — сколько должен стоить индекс при заданных макроэкономических условиях.</div><div><b>Прогноз</b> — сколько индекс может стоить через определенный период с учетом постепенного приближения к fair value.</div></aside>
+    <div class="layout">
+      <article id="overviewChart"></article>
+      <article id="heatPanel" hidden><h2>Тепловая карта доходности</h2><p id="heatCaption"></p><div id="heat"></div></article>
+      <article id="lab">
+        <div class="row"><h2>Параметры сценария</h2><button class="link" id="reset">Сбросить</button></div>
+        <div class="preset" id="presets"></div>
+        <div id="sliders"></div>
+        <div class="row checks"><label><input id="divs" type="checkbox"> Дивиденды</label><label><input id="repr" type="checkbox"> Переоценка ОФЗ</label></div>
+        <div id="breakdown"></div>
+        <div class="row"><button id="save">Сохранить</button><button id="restore" disabled>Загрузить</button><button id="more" class="link">Все сценарии →</button></div>
+      </article>
+    </div>
+    <article id="comparison"><div class="row"><h2>Сравнение сценариев</h2><small id="scope"></small></div>
+      <div id="compare"></div><div id="weights"></div><div id="weighted"></div>
+    </article>
+  </section>
+  <section id="overview">
+    <div class="pair"><article id="weekly"></article><article id="value"></article></div>
+  </section>
+  <section id="scenarios" hidden>
+    <div class="pair">
+      <article><h2>Что нужно для достижения цели</h2>
+        <p>Меняется один фактор, остальные сохраняют выбранные значения.</p>
+        <div class="row" id="targets"><label>Цель IMOEX <input type="number" min="1" max="20000" id="goal" value="3000"></label>
+          <div class="seg"><button>2500</button><button>3000</button><button>3500</button></div></div>
+        <div id="inverse"></div>
+      </article>
+      <article id="modelDiff"></article>
+    </div>
+  </section>
+  <section id="drivers" hidden>
+    <div class="row jump"><a href="#urals" id="toOil">Перейти к Urals и загрузке Argus ↓</a></div>
+    <div id="fundamentals" class="metrics"></div>
+    <div class="pair"><article id="oilChart"></article><article id="ratesChart"></article></div>
+    <div class="pair"><article id="fxChart"></article><article id="brentChart"></article></div>
+    <div class="pair"><article id="epsChart"></article><article id="erpChart"></article></div>
+    <div class="pair"><article id="peChart"></article><article id="devChart"></article></div>
+    <div class="pair"><article id="oilSpot"></article><article id="inflation"></article></div>
+    <article id="urals"><div class="row"><h2>Urals и спотовый Brent</h2><label class="upload">Открыть файл Argus <input id="argus" type="file" accept=".xlsx"></label></div><p>Данные Excel остаются на устройстве до перезагрузки страницы. Для сравнения используются цены на одну дату в долларах за баррель.</p><div id="importStatus" role="status"></div><div id="basis"></div><div id="weeklyOil"></div><div id="oilTest"></div></article>
+    <article id="contributions"></article>
+  </section>
+  <section id="geo" hidden>
+    <div id="geoStats" class="metrics"></div>
+    <div class="pair"><article id="geoChart"></article><article id="geoIndex"></article></div>
+    <div class="pair"><article id="geoYears"></article><article id="geoShock"><h2>Сценарий на неделю</h2><p>Изменение вероятности перемирия за 12 месяцев, п.п.</p><input aria-label="Изменение вероятности" type="range" min="-30" max="30" value="10" id="shock"><div id="geoResult"></div></article></div>
+    <article id="geoDetail"></article>
+  </section>
+  <section id="quality" hidden>
+    <article id="testSummary"></article>
+    <article id="testChart"></article>
+    <article id="history"></article>
+    <div class="pair"><article id="newFactors"></article><article id="strategy"></article></div>
+    <article id="method"></article>
+  </section>
+  <article id="sources"><div class="row"><h2>Источники и дата наблюдения</h2><span id="stamp"></span></div><div id="fresh"></div><div id="feedNote"></div></article>
+  <footer><span>Исследовательская модель. Сценарии не гарантируют доходности.</span>
+  <a href="https://davidovaevgeshua-cloud.github.io/erp-dashboard/">ERP и P/E ↗</a>
+  <a href="https://github.com/davidovaevgeshua-cloud/imoex-dashboard">Код и данные ↗</a></footer>
+</main>
+<dialog id="shareDialog"><h2>Ссылка на сценарий</h2><p>В ссылке сохраняются допущения. При обновлении рынка оценка пересчитывается.</p><input id="shareURL" aria-label="Ссылка на сценарий" readonly><form method="dialog"><button>Закрыть</button></form></dialog>
+<div id="toast" role="status" hidden></div>
+<noscript>Для расчёта сценариев включите JavaScript в браузере.</noscript>
+<script id="data" type="application/json">/*PAYLOAD*/</script>
+<script>/*APPLICATION*/</script>
+</body></html>

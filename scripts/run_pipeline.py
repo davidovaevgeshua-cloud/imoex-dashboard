@@ -1,99 +1,64 @@
-"""
-Полный пайплайн ежедневного обновления дашборда IMOEX.
-
-Порядок:
-  1. Fetch данных: IMOEX+USDRUB, Brent, ОФЗ 5Y, CNY/RUB, USDCNY
-  2. Fetch геополитических рынков: Polymarket, Kalshi
-  3. Собрать очищенные факторы (imoex_factors.csv)
-  4. Оценить базовую модель (model_imoex.py)
-  5. Построить синтетический индекс (synthetic_index.py)
-  6. Построить дашборд (build_dashboard_v2.py)
-  7. Добавить синтетический блок (add_synthetic_to_dashboard.py)
-  8. Убрать backtest (remove_backtest.py) и лишние блоки (cleanup_dashboard.py)
-
-Всё пишется в $WORKDIR (по умолчанию /home/user/workspace).
-GitHub Actions запускает с WORKDIR=$GITHUB_WORKSPACE/data.
-"""
+"""Fetch inputs, validate & publish a single consistent snapshot. --offline reuses data/."""
+import argparse
 import os
-import sys
-import subprocess
-import time
 from pathlib import Path
+import subprocess
+import sys
+import shutil
+import tempfile
 
-WORKDIR = os.environ.get("WORKDIR", str(Path(__file__).parent.parent / "data"))
-SCRIPTS_DIR = Path(__file__).parent
-os.makedirs(WORKDIR, exist_ok=True)
-os.environ["WORKDIR"] = WORKDIR
+scripts = Path(__file__).resolve().parent
+root = Path(os.environ.get("WORKDIR", scripts.parent / "data")).resolve()
+args = argparse.ArgumentParser()
+args.add_argument("--offline", action="store_true", help="Skip network calls")
+args.add_argument("--release", action="store_true", help="Archive the first forecast for each session")
+options = args.parse_args()
+os.environ.update(WORKDIR=str(root), OPENBLAS_NUM_THREADS="1")
+os.environ["RECORD_RELEASE"] = "1" if options.release or not options.offline else "0"
 
-print(f"=== IMOEX Dashboard Pipeline ===")
-print(f"WORKDIR: {WORKDIR}")
-print(f"Scripts: {SCRIPTS_DIR}")
-print()
+feeds = {
+    "fetch_imoex_usdrub": ["imoex_daily.csv","usdrub_daily.csv"],
+    "fetch_brent": ["brent_daily.csv","brent_moex_raw.csv"],
+    "fetch_brent_spot": ["brent_spot.csv"],
+    "fetch_ofz5y": ["ofz5y_cache.csv"],
+    "fetch_fx_alternatives": ["usdrub_cbr.csv","cnyrub_moex.csv"],
+    "erp_source": ["erp_daily.csv","dps_revisions.json","eps_ntm_cache.csv"],
+    "fetch_polymarket2": ["polymarket_ceasefire_raw.csv","polymarket_ceasefire_series.csv"],
+    "fetch_kalshi": ["kalshi_KXZELENSKYPUTIN-29-VPUT.csv"],
+    "fetch_polymarket_cm": ["polymarket_cm12.csv","polymarket_cm12_markets.csv"],
+}
 
-steps = [
-    ("Fetch IMOEX & USD/RUB", "fetch_imoex_usdrub.py"),
-    ("Fetch Brent",           "fetch_brent.py"),
-    ("Fetch OFZ 5Y",          "fetch_ofz5y.py"),
-    ("Fetch FX alternatives", "fetch_fx_alternatives.py"),
-    ("Rebuild with CNY/RUB",  "rebuild_with_cnyrub.py"),
-    ("Refresh factors",       "refresh_factors.py"),
-    ("Fetch Polymarket",      "fetch_polymarket2.py"),
-    ("Fetch Kalshi",          "fetch_kalshi.py"),
-    ("Polymarket 12m CM",     "fetch_polymarket_cm.py"),
-    ("Model IMOEX",           "model_imoex.py"),
-    ("Backtest strategies",   "backtest.py"),
-    ("Scenarios",             "scenarios2.py"),
-    ("Synthetic index",       "synthetic_index.py"),
-    ("Build dashboard v2",    "build_dashboard_v2.py"),
-    ("Add synthetic block",   "add_synthetic_to_dashboard.py"),
-    ("Remove backtest",       "remove_backtest.py"),
-    ("Cleanup dashboard",     "cleanup_dashboard.py"),
-]
 
-failed = []
-t_start = time.time()
-for label, script in steps:
-    path = SCRIPTS_DIR / script
-    if not path.exists():
-        print(f"[SKIP] {label} — no {script}")
-        continue
-    print(f"[RUN]  {label} ({script})")
-    t0 = time.time()
-    try:
-        result = subprocess.run(
-            [sys.executable, str(path)],
-            cwd=WORKDIR,
-            capture_output=True,
-            text=True,
-            timeout=600,
-        )
-        dt = time.time() - t0
-        if result.returncode == 0:
-            print(f"[OK]   {label} — {dt:.1f}s")
-        else:
-            print(f"[FAIL] {label} — exit {result.returncode}, {dt:.1f}s")
-            print(f"       stdout tail: {result.stdout[-400:]}")
-            print(f"       stderr tail: {result.stderr[-400:]}")
-            failed.append(label)
-    except subprocess.TimeoutExpired:
-        print(f"[TIMEOUT] {label} — >600s")
-        failed.append(label)
-    except Exception as e:
-        print(f"[ERROR] {label} — {e}")
-        failed.append(label)
-    print()
+def run(name, timeout=600):
+    print("▶", name, flush=True)
+    subprocess.run([sys.executable, str(scripts/(name+".py"))], cwd=root,
+                   timeout=timeout, check=True)
 
-# Копируем финальный HTML в корень репо, где его подхватит Pages
-dashboard = Path(WORKDIR) / "IMOEX_model_dashboard.html"
-if dashboard.exists():
-    target = Path(__file__).parent.parent / "index.html"
-    target.write_bytes(dashboard.read_bytes())
-    print(f"[COPY] {dashboard} -> {target}")
 
-dt = time.time() - t_start
-print(f"=== Total: {dt:.1f}s, failed: {len(failed)} ===")
-if failed:
-    print("Failed steps:", failed)
-    # Не падаем — данные могут быть частично устаревшими,
-    # но дашборд лучше показывать старую версию, чем ошибку
-    sys.exit(0 if dashboard.exists() else 1)
+warnings = []
+if not options.offline:
+    import pandas as pd
+    for name, files in feeds.items():
+        with tempfile.TemporaryDirectory() as tmp:
+            for file in files:
+                if (root/file).exists():
+                    shutil.copy(root/file, tmp)
+            try:
+                run(name, 180)
+                for file in files:
+                    if file.endswith(".csv") and (Path(tmp)/file).exists():
+                        prev, curr = pd.read_csv(Path(tmp)/file), pd.read_csv(root/file)
+                        if len(curr)<len(prev)*.95 or ("date" in prev and curr.date.max()<prev.date.max()):
+                            raise ValueError(f"{file}: incomplete response")
+            except (subprocess.SubprocessError, ValueError, OSError) as exc:
+                print(f"::warning::{name}: {exc}. Using cache")
+                warnings.append(name)
+                for file in files:
+                    if (Path(tmp)/file).exists():
+                        shutil.copy(Path(tmp)/file, root)
+os.environ["FEED_WARNINGS"] = ", ".join(warnings)
+
+# Failure in any calculation stops deployment and leaves the previous Pages release in place.
+for step in ["refresh_factors","model_imoex","backtest","scenarios2","synthetic_index","build_dashboard"]:
+    run(step)
+shutil.copyfile(root/"IMOEX_model_dashboard.html", scripts.parent/"index.html")

@@ -43,9 +43,9 @@ def fetch_one(secid):
         if not rows:
             break
         rows_all.extend(rows)
-        if len(rows) < 500:
+        if len(rows) < 100:
             break
-        start += 500
+        start += len(rows)
     return cols, rows_all
 
 
@@ -62,7 +62,13 @@ def build_ticker_list():
 
 
 def main():
+    from datetime import date
+    # Request current contracts only when an archive already exists.
+    archive = _os.path.join(WORKDIR, "brent_moex_raw.csv")
     tickers = build_ticker_list()
+    if _os.path.exists(archive):
+        year = date.today().year
+        tickers = [(f"BR{m}{y % 10}", y, MONTH_MAP[m]) for y in range(year-1,year+2) for m in MONTHS]
     print(f"кандидатов тикеров: {len(tickers)}")
 
     all_data = []
@@ -104,7 +110,12 @@ def main():
 
     print(f"всего строк: {len(all_data)}, время {time.time()-t0:.1f}с")
 
+    if not all_data:
+        raise ValueError("Нет фьючерсов Brent, архив оставлен без изменений")
     df = pd.DataFrame(all_data)
+    if _os.path.exists(archive):
+        old = pd.read_csv(archive)
+        df = pd.concat([df,old], ignore_index=True)
     df["date"] = pd.to_datetime(df["date"])
     # На каждую дату оставляем контракт с максимальным оборотом (VALUE, ₽)
     df = df.sort_values(["date", "value"], ascending=[True, False])

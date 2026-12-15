@@ -173,10 +173,9 @@ for t in range(split, n - 1):
     }).dropna()
     Xc = sm.add_constant(ecm_train[["ect","d_log_oil","d_ofz5y"]])
     mC = sm.OLS(ecm_train["d_log_imoex"], Xc).fit()
-    # Прогноз на t+1 (используем факт факторов на t+1 — тест на способность объяснять)
+    # Conditional on unchanged factors. No input from the forecast day.
     ect_t = full.iloc[t]["log_imoex"] - mA.predict(sm.add_constant(full.iloc[[t]][["log_brent_rub_ma3m","ofz5y"]], has_constant="add")).iloc[0]
-    d_oil = full.iloc[t+1]["log_brent_rub_ma3m"] - full.iloc[t]["log_brent_rub_ma3m"]
-    d_ofz = full.iloc[t+1]["ofz5y"] - full.iloc[t]["ofz5y"]
+    d_oil = d_ofz = 0.0
     x_new = pd.DataFrame({"const":[1.0], "ect":[ect_t], "d_log_oil":[d_oil], "d_ofz5y":[d_ofz]})
     pred_d = mC.predict(x_new).iloc[0]
     pred_log_imoex = full.iloc[t]["log_imoex"] + pred_d
@@ -192,7 +191,7 @@ def rmse(a, b):
     return float(np.sqrt(np.mean((a-b)**2)))
 
 def mape(a, b):
-    return float(np.mean(np.abs((np.exp(a)-np.exp(b))/np.exp(a))) * 100)
+    return float(np.mean(np.abs((np.exp(a)-np.exp(b))/np.exp(b))) * 100)
 
 # Точность направления
 d_actual = np.diff(actuals, prepend=actuals[0]) if len(actuals) else np.array([])
@@ -200,12 +199,12 @@ d_actual = np.diff(actuals, prepend=actuals[0]) if len(actuals) else np.array([]
 sign_actual = np.sign(actuals - preds_rw)  # реальное изменение
 sign_ecm    = np.sign(preds_ecm - preds_rw)  # предсказанное изменение
 hit_ecm = float(np.mean(sign_actual == sign_ecm)) if len(sign_actual) else None
-hit_rw  = 0.5
+hit_rw = None
 
 results["model_D_walkforward"] = {
     "n_test": int(len(actuals)),
     "train_end": full.iloc[split-1]["date"].strftime("%Y-%m-%d") if split > 0 else None,
-    "test_start": full.iloc[split]["date"].strftime("%Y-%m-%d") if split < n else None,
+    "test_start": full.iloc[split+1]["date"].strftime("%Y-%m-%d") if split < n else None,
     "test_end": full.iloc[n-1]["date"].strftime("%Y-%m-%d") if n > 0 else None,
     "rmse_log_ecm": rmse(preds_ecm, actuals),
     "rmse_log_random_walk": rmse(preds_rw, actuals),
@@ -213,7 +212,7 @@ results["model_D_walkforward"] = {
     "mape_pct_random_walk": mape(preds_rw, actuals),
     "direction_hit_rate_ecm": hit_ecm,
     "direction_hit_rate_random_walk": hit_rw,
-    "note": "Прогноз на t+1 использует ФАКТ факторов на t+1 (не их прогноз) — тест на объясняющую силу.",
+    "note": "На t+1 изменения факторов приняты равными нулю. Бенчмарк без изменения цены не предсказывает направление.",
 }
 
 # Сохраняем прогноз для графика

@@ -39,7 +39,7 @@ def fair_B(brent_rub_ma3m, ofz5y):
                   + mB["oil_post"]["value"] * np.log(brent_rub_ma3m)
                   + mB["ofz_post"]["value"] * ofz5y)
 
-GAMMA = abs(mC["coefficients"]["ect"]["value"])
+GAMMA = max(0.0, -mC["coefficients"]["ect"]["value"])
 dev_A_now = IMOEX_NOW / fv["fair_value_model_A"] - 1  # -0.060
 dev_B_now = IMOEX_NOW / fv["fair_value_model_B"] - 1  # -0.154
 
@@ -104,7 +104,7 @@ for horizon_days, hlabel in [(63, "3М"), (126, "6М"), (252, "12М")]:
 # ==== Ключевая таблица: доходность в 6М по A с ECM-реверсией ====
 print("\n" + "="*100)
 print("МАТРИЦА: доходность 6М по модели A с ECM-реверсией (это лучшая честная оценка)")
-print("USD/RUB фиксирован на 82.75")
+print(f"USD/RUB = {USDRUB_NOW:.4f}")
 print("="*100)
 brent_grid = [55, 60, 65, 70, 75, 80, 85, 90]
 ofz_grid = [10, 12, 14, 15.5, 17, 19]
@@ -122,8 +122,6 @@ for brent in brent_grid:
 weights = {"Пессимистичный": 0.20, "Базовый": 0.50, "Оптимистичный": 0.20, "Статус-кво": 0.10}
 print("\n" + "="*100)
 print("ВЕРОЯТНОСТНО-ВЗВЕШЕННАЯ ДОХОДНОСТЬ (6М)")
-for key in ["return_6m_A_ecm", "return_6m_A_full", "return_6m_B_ecm", "return_6m_B_full"]:
-    pass
 for key in ["A_ecm", "A_full", "B_ecm", "B_full"]:
     key_full = f"return_6m_{key}"
     ew = sum(weights[r["name"]] * r[key_full] for r in results)
@@ -142,7 +140,7 @@ with open(f"{WORKDIR}/scenario_results.json", "w", encoding="utf-8") as f:
             "dev_A_pct": dev_A_now*100, "dev_B_pct": dev_B_now*100,
         },
         "reversion": {
-            "gamma": GAMMA, "half_life_days": np.log(2)/GAMMA,
+            "gamma": GAMMA, "half_life_days": np.log(2)/GAMMA if GAMMA else None,
             "reversion_3m": (1-np.exp(-GAMMA*63))*100,
             "reversion_6m": (1-np.exp(-GAMMA*126))*100,
             "reversion_12m": (1-np.exp(-GAMMA*252))*100,

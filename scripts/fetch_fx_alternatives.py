@@ -45,7 +45,7 @@ if os.path.exists(cbr_path):
     start = (last + timedelta(days=1)).strftime("%d/%m/%Y")
     end = date.today().strftime("%d/%m/%Y")
     print(f"ЦБ USD/RUB: incremental {start} → {end}")
-    if pd.to_datetime(start) <= pd.to_datetime(end):
+    if last < date.today():
         new = fetch_cbr_usd(start, end)
         print(f"  добавлено {len(new)} новых записей")
         cbr = pd.concat([cbr, new], ignore_index=True).drop_duplicates("date").sort_values("date")

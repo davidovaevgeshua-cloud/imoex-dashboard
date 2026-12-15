@@ -67,7 +67,7 @@ pd.DataFrame({
 # Доходность IMOEX day-over-day
 df["ret_imoex"] = df["imoex"].pct_change()
 # Ежедневная безрисковая — из годовой ставки ОФЗ, приблизительно
-df["ret_rf"] = (1 + df["ofz5y"] / 100) ** (1 / 252) - 1
+df["ret_rf"] = (1 + df["ofz5y"].shift(1) / 100) ** (1 / 252) - 1
 
 TX_COST = 0.001  # 0.1% round-trip
 TRADE_COST_ONE_WAY = TX_COST / 2
@@ -189,6 +189,7 @@ equity_df.to_csv(f"{WORKDIR}/backtest_equity.csv", index=False)
 pos_df = pd.DataFrame({
     "date": df["date"],
     "deviation_pct": df["dev"] * 100,
+    "signal_S4": sig4,
     "position_S1_thr3": strategies["S1_long_thr3"]["position"],
     "position_S2_thr5": strategies["S2_ls_thr5"]["position"],
     "position_S3_sc10": strategies["S3_prop_sc10"]["position"],

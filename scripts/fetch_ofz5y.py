@@ -113,7 +113,8 @@ def main():
         print(f"из кэша: {len(cache)} дат")
 
     dates = load_trading_dates()
-    todo = [d for d in dates if d not in cache]
+    # Historical curve parameters begin in late 2019. Refresh recent provisional yields.
+    todo = [d for d in dates if d >= "2019-11-15" and (d not in cache or d in dates[-3:])]
     print(f"всего дат: {len(dates)}, к загрузке: {len(todo)}")
 
     if not todo:
