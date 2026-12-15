@@ -62,3 +62,8 @@ os.environ["FEED_WARNINGS"] = ", ".join(warnings)
 for step in ["refresh_factors","model_imoex","backtest","scenarios2","synthetic_index","build_dashboard"]:
     run(step)
 shutil.copyfile(root/"IMOEX_model_dashboard.html", scripts.parent/"index.html")
+
+# Use the shipped snapshot tests as a publication gate on the normal build.
+if root == (scripts.parent / "data").resolve() and (scripts.parent / "tests").is_dir():
+    subprocess.run([sys.executable, "-m", "unittest", "discover", "-s", "tests"],
+                   cwd=scripts.parent, check=True)

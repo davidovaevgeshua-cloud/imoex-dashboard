@@ -32,7 +32,7 @@ def asdate(ts):
     return str(ts.date())
 
 
-def archive(f, snapshot, coefficients, persist):
+def archive(f, snapshot, coefficients, persist, built):
     """First published scenario targets per trading date. Do not backfill past forecasts."""
     path = ROOT / "forecast_archive.csv"
     s = snapshot["starting"]
@@ -45,7 +45,7 @@ def archive(f, snapshot, coefficients, persist):
             for h in HORIZONS:
                 dev = s[f"dev_{model}_pct"]/100*np.exp(-snapshot["reversion"]["gamma"]*21*h)
                 rows.append(dict(date=s["date"], model=model, name=scenario["name"], months=h,
-                                 start=s["imoex"], target=round(fair*(1+dev), 2)))
+                                 start=s["imoex"], target=round(fair*(1+dev), 2), built_msk=built))
     if persist:
         book = pd.concat([book,pd.DataFrame(rows)]).drop_duplicates(["date","model","name","months"])
         book.to_csv(path, index=False)
@@ -57,7 +57,7 @@ def archive(f, snapshot, coefficients, persist):
     for rec in book.itertuples():
         j = pos.get(rec.date, len(f)) + rec.months*21
         values.append([rec.date,rec.model,rec.name,rec.months,rec.start,rec.target,
-                       dates[j] if j<len(f) else None, float(f.imoex.iloc[j]) if j<len(f) else None])
+                       dates[j] if j<len(f) else None, float(f.imoex.iloc[j]) if j<len(f) else None, getattr(rec, "built_msk", rec.date)])
     return values
 
 
@@ -115,7 +115,8 @@ def snapshot(persist):
     if "inflation" in market:
         dates["Ожидания инфляции"] = market["inflation"][-1][0]
     msk = timezone(timedelta(hours=3))
-    return dict(built=datetime.now(msk).strftime("%d.%m.%Y %H:%M"), sources=dates,
+    built = datetime.now(msk).strftime("%d.%m.%Y %H:%M")
+    return dict(built=built, sources=dates,
                 warnings=os.getenv("FEED_WARNINGS",""), scenario=s, models=coeff,
                 model=m, dps=dps(f.date.iloc[-1]), dpsDate=read("dps_revisions")[-1][0],
                 erp=series(erp, ["eps_fwd","pe","erp","dps","dy","imoex","ofz5y"],7),
@@ -126,7 +127,7 @@ def snapshot(persist):
                 geo=series(geo, ["p_synthetic_raw","k12"],6), g=read("model_extended"),
                 decomp=series(decomp, ["r","c_eps","c_pe","c_ofz","c_geo","c_erp"]),
                 validation=validation, tests=incremental_tests(f,erp,geo,extra),
-                archive=archive(f,s,coeff,persist), s4=int(positions.signal_S4.iloc[-1]),
+                archive=archive(f,s,coeff,persist,built), s4=int(positions.signal_S4.iloc[-1]),
                 s4Dev=float(positions.deviation_pct.iloc[-1]), strategies=read("backtest_summary")["results"],
                 startStrategy=asdate(positions.dropna(subset=["deviation_pct"]).date.min()))
 
