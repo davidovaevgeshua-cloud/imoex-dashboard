@@ -28,7 +28,7 @@ const COLUMNS=[...new Set(H.flatMap(h=>S.presets[h].map(r=>r.column)))];
 function rows(h=state.h,edits=state.edits){
   return S.presets[h].map((r,i)=>{const e=edits?.[r.column]?.[i];return e?{...r,urals:e[0],usdrub:e[1],ofz5y:e[2],edited:true}:r});
 }
-const defaultState=()=>({v:STATE_VERSION,h:6,values:fact(rows(6,{})[1]),w:S.presets[6].map(r=>Math.round(S.weights[r.name]*100)),divs:false,repr:false,edits:{}});
+const defaultState=()=>({v:STATE_VERSION,h:6,values:fact(N),w:S.presets[6].map(r=>Math.round(S.weights[r.name]*100)),divs:false,repr:false,edits:{}});
 let state=defaultState(), tab='overview';
 const valid=(v,i)=>Number.isFinite(v)&&v>=limits[i][0]&&v<=limits[i][1];
 function decode(raw){
@@ -47,10 +47,21 @@ function decode(raw){
   return {v:STATE_VERSION,h:a.h,values:a.values,w:a.w,divs:a.divs,repr:a.repr,edits};
 }
 const hash=new URLSearchParams(location.hash.slice(1));
-try{if(hash.has('s'))state=decode(hash.get('s'))}catch{notify('Ссылка некорректна или создана для прежней модели на Brent. Показан базовый сценарий.')}
+try{if(hash.has('s'))state=decode(hash.get('s'))}catch{notify('Ссылка некорректна или создана для прежней модели на Brent. Показаны текущие значения факторов.')}
 if(Object.hasOwn(titles,hash.get('tab')))tab=hash.get('tab');
 function notify(msg){text('toast',msg);$('toast').hidden=false;clearTimeout(notify.timer);notify.timer=setTimeout(()=>$('toast').hidden=true,3500)}
-const logFair=([br,fx,rate])=>K0+KOIL*Math.log((ma+br)/2)+KFX*Math.log(fx)+KRATE*rate;
+const logValue=(oil,fx,rate)=>K0+KOIL*Math.log(oil)+KFX*Math.log(fx)+KRATE*rate;
+const scenarioOil=oil=>(ma+oil)/2;
+const logFair=([oil,fx,rate])=>logValue(scenarioOil(oil),fx,rate);
+// The market reference always uses the latest three inputs, independent of scenario edits.
+function marketSnapshot(){
+  const fair=Math.exp(logValue(...fact(N)));
+  html('marketNow',`<h2>Текущие значения</h2>
+    <span>Urals FOB <b>${fmt(N.urals)} $/барр.</b></span>
+    <span>USD/RUB <b>${fmt(N.usdrub)} ₽</b></span>
+    <span>ОФЗ 5 лет <b>${fmt(N.ofz5y)}%</b></span>
+    <span class="spotFair">Fair value без усреднения Urals <span><strong>${money(fair)} п.</strong> ${tone(100*(fair/N.imoex-1))} к IMOEX</span></span>`);
+}
 function project(values=state.values){
   const years=state.h/12;
   const fair=Math.exp(logFair(values));
@@ -144,7 +155,7 @@ function overview(){
   const chg=(N.imoex/D.daily.at(-2)[1]-1)*100;
   html('metrics',metric('IMOEX сейчас',fmt(N.imoex),tone(chg)+' за сессию')+
     metric(`Прогноз · ${state.h} мес.`,money(p.price)+' п.',rowTitle()+' · '+pct(p.change),true)+
-    metric('Fair value',money(p.fair)+' п.',pct((p.fair/N.imoex-1)*100)+' к текущему индексу')+
+    metric('Fair value сценария',money(p.fair)+' п.',pct((p.fair/N.imoex-1)*100)+' к текущему индексу<br>Urals в расчёте '+fmt(scenarioOil(state.values[0]))+' $/барр.')+
     metric('Доходность акций минус доходность ОФЗ',tone(p.diff,pp(p.diff)),
       `<span class="return-pair"><span>Акции ${pct(p.ret)}</span><span>ОФЗ ${pct(p.bond)}</span></span>`+
       `Прогноз за ${state.h} мес. · ${state.divs?'с дивидендами':'без дивидендов'}${state.repr?' · с переоценкой ОФЗ':''}`));
@@ -306,7 +317,7 @@ function chart(id,title,source,series,unit='',initial=12,tail=''){
   const observer=new ResizeObserver(draw);observer.observe(graph);plots.set(id,observer);draw();
 }
 function mainChart(){
-  chart('overviewChart','Индекс и равновесная оценка',D.daily,[[1,'IMOEX'],[2,'Fair value']],'Пункты',12,'<hr><div id="rangeInfo"></div>');
+  chart('overviewChart','Индекс и равновесная оценка',D.daily,[[1,'IMOEX'],[2,'Fair value · средняя Urals за 63 сессии']],'Пункты',12,'<hr><div id="rangeInfo"></div>');
 }
 function drivers(){
   const erp=lastERP;
@@ -536,6 +547,7 @@ function initOil(){
     load.value='';
   };
 }
+marketSnapshot();
 bindInputs();
 sources();
 changeTab(tab,true);

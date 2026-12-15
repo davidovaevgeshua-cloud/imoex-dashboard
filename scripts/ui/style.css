@@ -37,6 +37,24 @@ p{font-size:13px;line-height:1.55;margin-top:8px}
 small,#stamp{font-size:12px}
 strong,b{font-weight:620}
 .headline{margin:24px 0 18px}
+#marketNow{display:flex;align-items:center;flex-wrap:wrap;gap:8px 24px;padding:13px 20px;margin-bottom:var(--h);background:var(--card);border:1px solid var(--line);border-radius:12px;font-size:13px;color:var(--muted)}
+#marketNow h2{color:var(--fg);font-size:15px;letter-spacing:-.2px}
+#marketNow span{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+#marketNow b:not(.up,.down){font-size:15px;color:var(--fg)}
+#marketNow .spotFair{margin-left:auto;border-left:1px solid var(--line);padding-left:22px;gap:5px 10px}
+#marketNow strong{font-size:19px;color:var(--fg);white-space:nowrap}
+@media(max-width:1190px){
+  #marketNow{justify-content:space-between;gap:9px 16px}
+  #marketNow .spotFair{width:100%;margin:0;border-left:none;border-top:1px solid var(--line);padding:8px 0 0}
+}
+@media(max-width:720px){
+  #marketNow{padding:10px 12px;gap:8px 4px;font-size:12px}
+  #marketNow h2{width:100%;font-size:14px}
+  #marketNow>span:not(.spotFair){flex-direction:column;gap:1px}
+  #marketNow b:not(.up,.down){font-size:13px}
+  #marketNow .spotFair{gap:2px 8px}
+  #marketNow strong{font-size:17px}
+}
 .seg{gap:3px;padding:3px;background:var(--soft);border-radius:9px}
 .headline .seg{background:var(--card);border:1px solid var(--line)}
 .seg button{background:none;border:none;color:var(--muted);min-height:30px;padding:4px 11px;border-radius:6px;white-space:nowrap}

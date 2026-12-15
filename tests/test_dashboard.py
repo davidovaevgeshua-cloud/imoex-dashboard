@@ -44,6 +44,14 @@ class DashboardTests(unittest.TestCase):
                 self.assertAlmostEqual(r["ofz5y"], r["ofz10y"] - spread, delta=0.006)
         self.assertTrue(all(r["column"] == "2027" for h in HORIZONS for r in s["presets"][str(h)][:3]))
 
+    def test_status_quo_uses_latest_inputs_at_every_horizon(self):
+        s = self.payload["scenario"]
+        for h in HORIZONS:
+            rows = [r for r in s["presets"][str(h)] if r["name"] == "Статус-кво"]
+            self.assertEqual(len(rows), 1)
+            for key in ("urals", "usdrub", "ofz5y"):
+                self.assertEqual(rows[0][key], s["starting"][key])
+
     def test_status_quo_matches_fair_value(self):
         d = self.payload
         n = d["scenario"]["starting"]
