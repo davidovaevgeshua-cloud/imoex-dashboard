@@ -188,12 +188,16 @@ function weighted(){
   <p>Веса сценариев можно изменить. Сумма должна равняться 100%. Ручное изменение факторов создаёт отдельный сценарий и сохраняет четыре исходных варианта.</p>`);
 }
 function scenarios(){
-  text('heatCaption',`Urals ($) по строкам, ОФЗ (%) по столбцам. USD/RUB ${fmt(state.values[1])} · ${state.h} мес. · ${state.divs?'с дивидендами':'без дивидендов'}. Выберите ячейку, чтобы применить её параметры.`);
-  const rates=[10,12,14,16,18,20];
-  html('heat',table(['$ / %',...rates],[35,45,55,65,75,85,95].map(oil=>[oil,...rates.map(rate=>{
+  text('heatCaption',`Ожидаемая доходность IMOEX за ${state.h} мес., %, ${state.divs?'с дивидендами':'без дивидендов'}. Строки — цена Urals, $/барр.; столбцы — доходность ОФЗ 5 лет, %, шаг 1 п.п., в центре ставка выбранного сценария. USD/RUB фиксирован на ${fmt(state.values[1])}. Выберите ячейку, чтобы применить её параметры.`);
+  const mid=state.values[2], rates=[-3,-2,-1,0,1,2,3].map(d=>mid+d).filter(r=>r>=0);
+  const oils=[35,45,55,65,75,85,95];
+  const head=`<tr><th rowspan="2" class="corner">Urals, $ ↓</th><th colspan="${rates.length}">ОФЗ 5 лет, % →</th></tr>`+
+    `<tr>${rates.map(r=>`<th class="${r===mid?'now':''}">${fmt(r)}${r===mid?'<br><small>сценарий</small>':''}</th>`).join('')}</tr>`;
+  const body=oils.map(oil=>`<tr><th>${oil}</th>${rates.map(rate=>{
     const v=project([oil,state.values[1],rate]).ret;
-    return `<button data-heat="${oil},${rate}" aria-label="Urals ${oil}, ОФЗ ${rate}%, доходность ${pct(v,1)}" style="background:color-mix(in srgb,var(--${color(v)}) ${Math.min(38,5+Math.abs(v))}%,var(--card))">${signed(v,1)}</button>`;
-  })])));
+    return `<td><button data-heat="${oil},${rate}" aria-label="Urals ${oil} $, ОФЗ 5 лет ${fmt(rate)}%, доходность ${pct(v,1)}" style="background:color-mix(in srgb,var(--${color(v)}) ${Math.min(38,5+Math.abs(v))}%,var(--card))">${signed(v,1)}</button></td>`;
+  }).join('')}</tr>`).join('');
+  html('heat',`<div class="scroll"><table><thead>${head}</thead><tbody>${body}</tbody></table></div>`);
   // Contribution of each factor to the move from today's fair value to the scenario fair value.
   const [br,fx,rate]=state.values, now=[current[3],current[4],current[5]];
   const parts=[KOIL*(Math.log((ma+br)/2)-Math.log(ma)),KFX*(Math.log(fx)-Math.log(now[1])),KRATE*(rate-now[2])];

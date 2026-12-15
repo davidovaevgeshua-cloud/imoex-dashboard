@@ -192,3 +192,7 @@ nav button{flex:none}
   #heatPanel .scroll{margin-top:12px}
 }
 #compare input.cell{width:78px;font-size:13px;padding:4px 6px;text-align:right;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+#heat th.corner{text-align:left;padding-left:4px;white-space:nowrap}
+#heat th.now{color:var(--blue);font-weight:700;line-height:15px}
+#heat th small{font-weight:400;font-size:10px}
+#heat tbody th{font-weight:600}
