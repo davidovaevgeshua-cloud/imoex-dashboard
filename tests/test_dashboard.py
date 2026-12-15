@@ -25,10 +25,10 @@ class DashboardTests(unittest.TestCase):
         a, oil_k, fx_k, rate_k = d["coef"]
         self.assertAlmostEqual(sum(s["weights"].values()), 1)
         self.assertEqual(self.data.date.iloc[-1],n["date"])
-        self.assertAlmostEqual(d["daily"][-1][6], n["brent_ma3m"], places=4)
+        self.assertAlmostEqual(d["daily"][-1][6], n["urals_ma3m"], places=4)
         for row in s["scenarios_6m"]:
             self.assertIn(row["name"],s["weights"])
-            oil = (n["brent_ma3m"] + row["brent"])/2
+            oil = (n["urals_ma3m"] + row["urals"])/2
             fair = np.exp(a + oil_k*np.log(oil) + fx_k*np.log(row["usdrub"]) + rate_k*row["ofz5y"])
             dev = n["dev_pct"]/100*np.exp(-s["reversion"]["gamma"]*126)
             ret = 100*(fair*(1+dev)/n["imoex"]-1)
@@ -38,7 +38,7 @@ class DashboardTests(unittest.TestCase):
         d = self.payload
         n = d["scenario"]["starting"]
         a, oil_k, fx_k, rate_k = d["coef"]
-        fair = np.exp(a + oil_k*np.log(n["brent_ma3m"]) + fx_k*np.log(n["usdrub"]) + rate_k*n["ofz5y"])
+        fair = np.exp(a + oil_k*np.log(n["urals_ma3m"]) + fx_k*np.log(n["usdrub"]) + rate_k*n["ofz5y"])
         self.assertAlmostEqual(fair, n["fair"], delta=.01)
         self.assertAlmostEqual(fair, d["daily"][-1][2], delta=.01)
 
@@ -47,10 +47,10 @@ class DashboardTests(unittest.TestCase):
         t = len(f)-260
         x = design(f)
         y = np.log(f.imoex.to_numpy()).copy()
-        initial = forecast_asof(x,y,f.brent[t],t)
+        initial = forecast_asof(x,y,f.urals[t],t)
         x[t+1:,:] = np.nan
         y[t+1:] = np.nan
-        self.assertEqual(initial,forecast_asof(x,y,f.brent[t],t))
+        self.assertEqual(initial,forecast_asof(x,y,f.urals[t],t))
 
     def test_horizons_and_forecast_errors(self):
         positions = dict(zip(self.data.date,self.data.index))
@@ -72,6 +72,15 @@ class DashboardTests(unittest.TestCase):
         self.assertAlmostEqual(d.brent.iloc[-1],spot.loc[spot.date<=d.date.iloc[-1],"brent"].iloc[-1])
         self.assertEqual(self.payload["sources"]["ERP · EPS и P/E"],self.payload["erp"][-1][0])
         self.assertEqual(len(set(d.date)),len(d))
+
+    def test_urals_matches_official_monthly_average(self):
+        f = self.data.assign(date=pd.to_datetime(self.data.date))
+        f = f[f.date < "2024-01-01"].set_index("date")
+        official = pd.read_csv(repo/"data/urals_monthly.csv").set_index("month").urals
+        months = f.urals.groupby(f.index.strftime("%Y-%m")).mean()
+        # The model sample starts after the 63-session window fills, so the first month can be partial.
+        np.testing.assert_allclose(months.iloc[1:], official.reindex(months.index[1:]), atol=0.5)
+        self.assertTrue((self.data.urals > 0).all())
 
     def test_archive_has_one_forecast_per_key(self):
         records = self.payload["archive"]

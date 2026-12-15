@@ -2,7 +2,7 @@
 Бэктест стратегии "покупать ниже fair value, продавать/шортить выше".
 
 Ключевые принципы честного бэктеста:
-  1. Expanding window: модель (Brent $, USD/RUB, ОФЗ) переоценивается на каждый день ТОЛЬКО по прошлым данным.
+  1. Expanding window: модель (Urals $, USD/RUB, ОФЗ) переоценивается на каждый день ТОЛЬКО по прошлым данным.
   2. Первые ~1000 дней используются как burn-in для стабилизации коэффициентов.
   3. Сигнал на день t → позиция открывается на закрытии дня t → доход считается на день t+1.
   4. Комиссии моделируем как round-trip 0.1% (2×0.05%), проскальзывание учтено.
@@ -28,9 +28,9 @@ WORKDIR = _os.environ.get("WORKDIR", "/home/user/workspace")
 df = pd.read_csv(f"{WORKDIR}/imoex_factors.csv", parse_dates=["date"])
 df = df.sort_values("date").reset_index(drop=True)
 # Same sample as the published model (the 63-session ruble Brent mean starts on the same day).
-df = df.dropna(subset=["imoex", "brent_ma3m", "brent_rub_ma3m", "usdrub", "ofz5y"]).reset_index(drop=True)
+df = df.dropna(subset=["imoex", "urals_ma3m", "brent_ma3m", "brent_rub_ma3m", "usdrub", "ofz5y"]).reset_index(drop=True)
 df["log_imoex"] = np.log(df["imoex"])
-df["log_oil"] = np.log(df["brent_ma3m"])
+df["log_oil"] = np.log(df["urals_ma3m"])
 df["log_fx"] = np.log(df["usdrub"])
 
 n = len(df)

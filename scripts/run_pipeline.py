@@ -20,6 +20,7 @@ feeds = {
     "fetch_imoex_usdrub": ["imoex_daily.csv","usdrub_daily.csv"],
     "fetch_brent": ["brent_daily.csv","brent_moex_raw.csv"],
     "fetch_brent_spot": ["brent_spot.csv"],
+    "fetch_urals": ["urals_tankermap.csv"],
     "fetch_ofz5y": ["ofz5y_cache.csv"],
     "fetch_fx_alternatives": ["usdrub_cbr.csv","cnyrub_moex.csv"],
     "erp_source": ["erp_daily.csv","dps_revisions.json","eps_ntm_cache.csv"],

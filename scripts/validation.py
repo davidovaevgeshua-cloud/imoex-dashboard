@@ -7,12 +7,12 @@ FIRST_ORIGIN = 1000  # about four years of history before the first forecast (03
 
 
 def design(df):
-    """Intercept, log Brent (USD, 63-session mean), log USD/RUB, OFZ 5Y."""
-    return np.column_stack([np.ones(len(df)), np.log(df.brent_ma3m), np.log(df.usdrub), df.ofz5y])
+    """Intercept, log Urals (USD, 63-session mean), log USD/RUB, OFZ 5Y."""
+    return np.column_stack([np.ones(len(df)), np.log(df.urals_ma3m), np.log(df.usdrub), df.ofz5y])
 
 
 def forecast_asof(x, y, oil_spot, t):
-    """Status-quo targets. Only rows through t are used; oil_spot is the Brent price at t."""
+    """Status-quo targets. Only rows through t are used; oil_spot is the Urals price at t."""
     x = x[:t+1]
     y = y[:t+1]
     beta = np.linalg.lstsq(x, y, rcond=None)[0]
@@ -28,7 +28,7 @@ def forecast_asof(x, y, oil_spot, t):
 def walk(df):
     x = design(df)
     y = np.log(df.imoex.to_numpy())
-    spot = df.brent.to_numpy()
+    spot = df.urals.to_numpy()
     dates = df.date.dt.strftime("%Y-%m-%d").to_numpy()
     rows = []
     for t in range(FIRST_ORIGIN, len(df)-21, 5):
@@ -59,7 +59,7 @@ def incremental_tests(f, erp, geo, extras):
     i = f.set_index("date")
     d = pd.DataFrame(index=i.index)
     d["y"] = np.log(i.imoex.shift(-21)/i.imoex)
-    d["oil"] = np.log(i.brent_ma3m).diff(21)
+    d["oil"] = np.log(i.urals_ma3m).diff(21)
     d["fx"] = np.log(i.usdrub).diff(21)
     d["rate"] = i.ofz5y.diff(21)
     d["momentum"] = np.log(i.imoex).diff(21)

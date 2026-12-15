@@ -1,7 +1,9 @@
 """
-Эконометрическая модель IMOEX: Brent в долларах (средняя за 63 сессии), курс USD/RUB и ОФЗ 5 лет.
+Эконометрическая модель IMOEX: Urals в долларах (средняя за 63 сессии), курс USD/RUB и ОФЗ 5 лет.
 
-  1. Регрессия на уровнях: ln(IMOEX) = c + b1*ln(Brent_ma3m) + b2*ln(USD/RUB) + b3*ОФЗ5,
+Urals: официальная месячная цена Минэкономразвития/Минфина до 2024 года, далее дневной FOB TankerMap.
+
+  1. Регрессия на уровнях: ln(IMOEX) = c + b1*ln(Urals_ma3m) + b2*ln(USD/RUB) + b3*ОФЗ5,
      стандартные ошибки HAC (Newey-West). Нефть и курс имеют отдельные коэффициенты.
   2. Тест на коинтеграцию (Энгл–Грейнджер, p-value MacKinnon с поправкой на число факторов).
   3. Модель коррекции ошибок (ECM): Δln(IMOEX) на Δфакторы и лаг остатка — скорость возврата γ.
@@ -19,12 +21,12 @@ from statsmodels.tsa.stattools import adfuller, coint
 
 warnings.filterwarnings("ignore")
 WORKDIR = os.environ.get("WORKDIR", "/home/user/workspace")
-FACTORS = ["log_brent_ma3m", "log_usdrub", "ofz5y"]
+FACTORS = ["log_urals_ma3m", "log_usdrub", "ofz5y"]
 
 df = pd.read_csv(f"{WORKDIR}/imoex_factors.csv", parse_dates=["date"]).sort_values("date")
-df = df.dropna(subset=["imoex", "brent_ma3m", "brent_rub_ma3m", "usdrub", "ofz5y"]).reset_index(drop=True)
+df = df.dropna(subset=["imoex", "urals_ma3m", "brent_ma3m", "brent_rub_ma3m", "usdrub", "ofz5y"]).reset_index(drop=True)
 df["log_imoex"] = np.log(df["imoex"])
-df["log_brent_ma3m"] = np.log(df["brent_ma3m"])
+df["log_urals_ma3m"] = np.log(df["urals_ma3m"])
 df["log_usdrub"] = np.log(df["usdrub"])
 results = {}
 
@@ -111,7 +113,7 @@ last = df.iloc[-1]
 results["fair_value_now"] = {
     "date": last["date"].strftime("%Y-%m-%d"), "imoex_actual": float(last["imoex"]),
     "fair_value": float(last["fair_value"]), "deviation_pct": float(last["deviation"] * 100),
-    "inputs": {k: float(last[k]) for k in ["brent", "brent_ma3m", "usdrub", "ofz5y"]},
+    "inputs": {k: float(last[k]) for k in ["urals", "urals_ma3m", "brent", "usdrub", "ofz5y"]},
 }
 
 with open(f"{WORKDIR}/model_results.json", "w", encoding="utf-8") as f:

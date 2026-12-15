@@ -12,8 +12,8 @@ from validation import walk, incremental_tests, HORIZONS
 
 ROOT = Path(os.environ["WORKDIR"])
 ASSETS = Path(__file__).parent / "ui"
-MODEL = "F"  # archive label of the model with separate Brent ($), USD/RUB and OFZ coefficients
-COEFFICIENTS = ["const", "log_brent_ma3m", "log_usdrub", "ofz5y"]
+MODEL = "U"  # archive label of the model on Urals ($), USD/RUB and OFZ; earlier labels A, B, F stay as history
+COEFFICIENTS = ["const", "log_urals_ma3m", "log_usdrub", "ofz5y"]
 
 
 def read(name):
@@ -36,14 +36,14 @@ def asdate(ts):
 
 def archive(f, snapshot, coefficients, persist, built):
     """First published scenario targets per trading date. Do not backfill past forecasts.
-    Rows labelled A or B were produced by the earlier model and stay in the CSV as history."""
+    Rows labelled A, B or F were produced by earlier models and stay in the CSV as history."""
     path = ROOT / "forecast_archive.csv"
     s = snapshot["starting"]
     book = pd.read_csv(path) if path.exists() else pd.DataFrame()
     const, oil, fx, rate = coefficients
     rows = []
     for scenario in snapshot["scenarios_6m"]:
-        log_oil = np.log((s["brent_ma3m"]+scenario["brent"])/2)
+        log_oil = np.log((s["urals_ma3m"]+scenario["urals"])/2)
         fair = np.exp(const+oil*log_oil+fx*np.log(scenario["usdrub"])+rate*scenario["ofz5y"])
         for h in HORIZONS:
             dev = s["dev_pct"]/100*np.exp(-snapshot["reversion"]["gamma"]*21*h)
@@ -104,7 +104,7 @@ def snapshot(persist):
     positions = frame("backtest_positions")
     assert positions.date.iloc[-1] == f.date.iloc[-1]
     dates = {key:asdate(frame(file).date.max()) for key,file in
-             [("IMOEX","imoex_daily"),("Brent · FORTS","brent_daily"),("USD/RUB · ЦБ","usdrub_cbr")]}
+             [("IMOEX","imoex_daily"),("Urals · TankerMap","urals_tankermap"),("Brent · FORTS","brent_daily"),("USD/RUB · ЦБ","usdrub_cbr")]}
     dates["Brent спот · EIA"] = market["brent"][-1][0]
     dates.update({"ОФЗ 5 лет":asdate(max(erp.date.max(),frame("ofz5y_cache").date.max())),
                   "ERP · EPS и P/E":asdate(erp.date.max()),
@@ -122,8 +122,8 @@ def snapshot(persist):
                 erp=series(erp, ["eps_fwd","pe","erp","dps","dy","imoex","ofz5y"],7),
                 market=market,
                 # Each array uses the same order as the series legend in ui/app.js.
-                daily=series(f, ["imoex","fair_value","brent","usdrub","ofz5y",
-                                 "brent_ma3m","brent_rub","brent_rub_ma3m","deviation"],6),
+                daily=series(f, ["imoex","fair_value","urals","usdrub","ofz5y",
+                                 "urals_ma3m","brent","brent_ma3m","deviation"],6),
                 geo=series(geo, ["p_synthetic_raw","k12"],6), g=read("model_extended"),
                 decomp=series(decomp, ["r","c_eps","c_pe","c_ofz","c_geo","c_erp"]),
                 validation=validation, tests=incremental_tests(f,erp,geo,extra),
