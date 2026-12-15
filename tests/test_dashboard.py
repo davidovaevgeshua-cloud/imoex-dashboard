@@ -42,7 +42,7 @@ class DashboardTests(unittest.TestCase):
             self.assertEqual([r["name"] for r in rows], list(s["weights"]))
             for r in rows[:3]:
                 self.assertAlmostEqual(r["ofz5y"], r["ofz10y"] - spread, delta=0.006)
-        self.assertEqual(s["presets"]["24"][1]["column"], "2028")
+        self.assertTrue(all(r["column"] == "2027" for h in HORIZONS for r in s["presets"][str(h)][:3]))
 
     def test_status_quo_matches_fair_value(self):
         d = self.payload

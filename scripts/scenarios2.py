@@ -41,12 +41,10 @@ def project(urals, usdrub, ofz, days, mode="ecm"):
 # Sell-side macro forecast (tables "Базовый сценарий" and "Оптимистичный/Пессимистичный сценарий РФ",
 # market data as of 30.11.2026). Values: Urals $/bbl, USD/RUB, nominal OFZ 10Y yield %.
 REPORT = {
-    "1К27": {"Пессимистичный": (45, 95, 18.0), "Базовый": (65, 85, 16.5), "Оптимистичный": (50, 80, 15.5)},
     "2027": {"Пессимистичный": (40, 105, 18.5), "Базовый": (60, 90, 15.5), "Оптимистичный": (50, 90, 12.5)},
-    "2028": {"Базовый": (52, 100, 13.7)},
 }
-# Nearest report column for each dashboard horizon (months). A scenario missing in a column uses the previous one.
-HORIZON_COLUMN = {1: "1К27", 3: "1К27", 6: "1К27", 12: "2027", 24: "2028"}
+# Only the end-2027 forecast is used, for every dashboard horizon (months).
+HORIZON_COLUMN = {1: "2027", 3: "2027", 6: "2027", 12: "2027", 24: "2027"}
 NAMES = ["Пессимистичный", "Базовый", "Оптимистичный"]
 # Fallback 10Y-5Y spread: report OFZ 10Y on 30.11.2026 (16.93%) minus MOEX curve 5Y on that date (16.24%).
 SPREAD_FALLBACK = (0.69, "2026-11-30", "отчёт: ОФЗ 10 лет 16,93% на 30.11.2026 − КБД 5 лет 16,24%")
