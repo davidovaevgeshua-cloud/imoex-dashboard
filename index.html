@@ -88,6 +88,7 @@ td.ok { color: #2ca02c; font-weight: 600; }
   <div class="result-card">
     <div class="result-label">Сценарная fair value IMOEX</div>
     <div class="result-value" id="fair-A">—</div>
+    <div class="result-sub" id="ret-fair-A">—</div>
   </div>
   <div class="result-card highlight-card">
     <div class="result-label">Прогноз IMOEX на конец периода</div>
@@ -148,6 +149,11 @@ function update() {
 
   document.getElementById('fair-A').textContent = r.fair_A.toLocaleString('ru-RU', {maximumFractionDigits: 0});
   document.getElementById('imoex-proj-A').textContent = r.imoex_A.toLocaleString('ru-RU', {maximumFractionDigits: 0});
+
+
+  const ret_fair_A = (r.fair_A / imoex_now - 1) * 100;
+  document.getElementById('ret-fair-A').textContent = (ret_fair_A >= 0 ? '+' : '') + ret_fair_A.toFixed(2) + '%';
+  document.getElementById('ret-fair-A').style.color = ret_fair_A >= 0 ? '#2ca02c' : '#d62728';
 
   const ret_A = (r.imoex_A / imoex_now - 1) * 100;
 
