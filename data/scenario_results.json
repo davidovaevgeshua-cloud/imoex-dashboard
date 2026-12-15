@@ -1,21 +1,21 @@
 {
   "starting": {
     "date": "2026-12-15",
-    "imoex": 2208.73,
+    "imoex": 2211.88,
     "brent": 85.11,
     "usdrub": 83.4818,
-    "ofz5y": 16.65202025237653,
-    "fair_A": 2657.108699071815,
-    "fair_B": 2909.6087138049697,
-    "dev_A_pct": -16.87468409660633,
-    "dev_B_pct": -24.088418160131663
+    "ofz5y": 16.632180862139645,
+    "fair_A": 2659.1823321779657,
+    "fair_B": 2908.982406024662,
+    "dev_A_pct": -16.821047837348146,
+    "dev_B_pct": -23.96378900679923
   },
   "reversion": {
-    "gamma": 0.0028247769261140997,
-    "half_life_days": 245.38121015929997,
-    "reversion_3m": 16.30248902124721,
-    "reversion_6m": 29.94726655961557,
-    "reversion_12m": 50.92614537530444
+    "gamma": 0.0028253859170291667,
+    "half_life_days": 245.3283200649541,
+    "reversion_3m": 16.30570013414674,
+    "reversion_6m": 29.952641699646353,
+    "reversion_12m": 50.93367595141878
   },
   "scenarios_6m": [
     {
@@ -23,43 +23,43 @@
       "brent": 55,
       "usdrub": 100,
       "ofz5y": 17.0,
-      "return_6m_A_ecm": -6.02,
-      "return_6m_A_full": 6.58,
-      "return_6m_B_ecm": 4.57,
-      "return_6m_B_full": 25.8
+      "return_6m_A_ecm": -6.11,
+      "return_6m_A_full": 6.43,
+      "return_6m_B_ecm": 4.54,
+      "return_6m_B_full": 25.62
     },
     {
       "name": "Базовый",
       "brent": 68,
       "usdrub": 92,
       "ofz5y": 14.0,
-      "return_6m_A_ecm": 8.85,
-      "return_6m_A_full": 23.44,
-      "return_6m_B_ecm": 2.7,
-      "return_6m_B_full": 23.55
+      "return_6m_A_ecm": 8.74,
+      "return_6m_A_full": 23.27,
+      "return_6m_B_ecm": 2.66,
+      "return_6m_B_full": 23.37
     },
     {
       "name": "Оптимистичный",
       "brent": 80,
       "usdrub": 85,
       "ofz5y": 12.0,
-      "return_6m_A_ecm": 20.13,
-      "return_6m_A_full": 36.23,
-      "return_6m_B_ecm": 1.5,
-      "return_6m_B_full": 22.11
+      "return_6m_A_ecm": 20.01,
+      "return_6m_A_full": 36.04,
+      "return_6m_B_ecm": 1.47,
+      "return_6m_B_full": 21.94
     },
     {
       "name": "Статус-кво",
       "brent": 85.11,
       "usdrub": 83.4818,
-      "ofz5y": 16.65202025237653,
-      "return_6m_A_ecm": 1.85,
-      "return_6m_A_full": 15.5,
-      "return_6m_B_ecm": 7.46,
-      "return_6m_B_full": 29.27
+      "ofz5y": 16.632180862139645,
+      "return_6m_A_ecm": 1.83,
+      "return_6m_A_full": 15.43,
+      "return_6m_B_ecm": 7.4,
+      "return_6m_B_full": 29.06
     }
   ],
-  "ofz_carry_6m_pct": 8.005564788290664,
+  "ofz_carry_6m_pct": 7.996379968098766,
   "weights": {
     "Пессимистичный": 0.2,
     "Базовый": 0.5,
