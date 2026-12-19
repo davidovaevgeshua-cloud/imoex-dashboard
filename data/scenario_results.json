@@ -1,20 +1,20 @@
 {
   "starting": {
     "date": "2026-12-19",
-    "imoex": 2174.09,
+    "imoex": 2174.51,
     "urals": 58.41159217,
     "urals_ma3m": 74.26899571825396,
     "usdrub": 83.4458,
     "ofz5y": 17.0127,
-    "fair": 2446.9428526568418,
-    "dev_pct": -11.1507652236579
+    "fair": 2446.943583191465,
+    "dev_pct": -11.133627479720609
   },
   "reversion": {
-    "gamma": 0.008441702838922923,
-    "half_life_days": 82.10987685612302,
-    "reversion_3m": 41.24695936725693,
-    "reversion_6m": 65.48080216407241,
-    "reversion_12m": 88.08424980764093
+    "gamma": 0.008441784280348379,
+    "half_life_days": 82.10908470778173,
+    "reversion_3m": 41.24726081716046,
+    "reversion_6m": 65.48115638513231,
+    "reversion_12m": 88.08449435492308
   },
   "presets": {
     "1": [
@@ -201,8 +201,8 @@
       "ofz10y": 18.5,
       "ofz5y": 17.72,
       "column": "2027",
-      "return_6m_ecm": 5.34,
-      "return_6m_full": 9.56
+      "return_6m_ecm": 5.33,
+      "return_6m_full": 9.54
     },
     {
       "name": "Базовый",
@@ -211,8 +211,8 @@
       "ofz10y": 15.5,
       "ofz5y": 14.72,
       "column": "2027",
-      "return_6m_ecm": 27.53,
-      "return_6m_full": 32.64
+      "return_6m_ecm": 27.51,
+      "return_6m_full": 32.61
     },
     {
       "name": "Оптимистичный",
@@ -221,8 +221,8 @@
       "ofz10y": 12.5,
       "ofz5y": 11.72,
       "column": "2027",
-      "return_6m_ecm": 41.97,
-      "return_6m_full": 47.65
+      "return_6m_ecm": 41.95,
+      "return_6m_full": 47.62
     },
     {
       "name": "Статус-кво",
@@ -231,8 +231,8 @@
       "ofz10y": null,
       "ofz5y": 17.0127,
       "column": "текущие значения",
-      "return_6m_ecm": 4.01,
-      "return_6m_full": 8.17
+      "return_6m_ecm": 3.99,
+      "return_6m_full": 8.15
     }
   ],
   "ofz_carry_6m_pct": 8.172408681696641,
