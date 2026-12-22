@@ -4,133 +4,133 @@
       "strategy": "S1_long_thr2",
       "name": "S1 long если dev<-2%",
       "n_years": 8.79,
-      "total_return_pct": 281.84,
-      "CAGR_pct": 16.47,
+      "total_return_pct": 282.96,
+      "CAGR_pct": 16.51,
       "vol_ann_pct": 14.41,
-      "sharpe": 1.119,
+      "sharpe": 1.121,
       "max_drawdown_pct": -22.36,
-      "final_equity": 5.45
+      "final_equity": 5.466
     },
     {
       "strategy": "S1_long_thr3",
       "name": "S1 long если dev<-3%",
       "n_years": 8.79,
-      "total_return_pct": 235.83,
-      "CAGR_pct": 14.78,
-      "vol_ann_pct": 14.16,
-      "sharpe": 1.033,
+      "total_return_pct": 236.81,
+      "CAGR_pct": 14.82,
+      "vol_ann_pct": 14.17,
+      "sharpe": 1.036,
       "max_drawdown_pct": -23.26,
-      "final_equity": 4.793
+      "final_equity": 4.807
     },
     {
       "strategy": "S1_long_thr5",
       "name": "S1 long если dev<-5%",
       "n_years": 8.79,
-      "total_return_pct": 251.66,
-      "CAGR_pct": 15.38,
-      "vol_ann_pct": 13.33,
-      "sharpe": 1.128,
+      "total_return_pct": 252.68,
+      "CAGR_pct": 15.42,
+      "vol_ann_pct": 13.34,
+      "sharpe": 1.13,
       "max_drawdown_pct": -20.33,
-      "final_equity": 5.019
+      "final_equity": 5.034
     },
     {
       "strategy": "S1_long_thr7",
       "name": "S1 long если dev<-7%",
       "n_years": 8.79,
-      "total_return_pct": 271.31,
-      "CAGR_pct": 16.1,
-      "vol_ann_pct": 12.82,
-      "sharpe": 1.215,
+      "total_return_pct": 272.4,
+      "CAGR_pct": 16.14,
+      "vol_ann_pct": 12.83,
+      "sharpe": 1.218,
       "max_drawdown_pct": -17.36,
-      "final_equity": 5.3
+      "final_equity": 5.315
     },
     {
       "strategy": "S1_long_thr10",
       "name": "S1 long если dev<-10%",
       "n_years": 8.79,
-      "total_return_pct": 287.23,
-      "CAGR_pct": 16.65,
-      "vol_ann_pct": 11.99,
-      "sharpe": 1.331,
+      "total_return_pct": 288.36,
+      "CAGR_pct": 16.69,
+      "vol_ann_pct": 12.0,
+      "sharpe": 1.333,
       "max_drawdown_pct": -15.5,
-      "final_equity": 5.527
+      "final_equity": 5.543
     },
     {
       "strategy": "S2_ls_thr3",
       "name": "S2 long/short |dev|>3%",
       "n_years": 8.79,
-      "total_return_pct": 215.67,
-      "CAGR_pct": 13.97,
+      "total_return_pct": 216.6,
+      "CAGR_pct": 14.01,
       "vol_ann_pct": 23.65,
-      "sharpe": 0.66,
+      "sharpe": 0.662,
       "max_drawdown_pct": -36.27,
-      "final_equity": 4.506
+      "final_equity": 4.519
     },
     {
       "strategy": "S2_ls_thr5",
       "name": "S2 long/short |dev|>5%",
       "n_years": 8.79,
-      "total_return_pct": 163.69,
-      "CAGR_pct": 11.66,
+      "total_return_pct": 164.46,
+      "CAGR_pct": 11.7,
       "vol_ann_pct": 19.76,
-      "sharpe": 0.65,
+      "sharpe": 0.652,
       "max_drawdown_pct": -33.88,
-      "final_equity": 3.764
+      "final_equity": 3.775
     },
     {
       "strategy": "S2_ls_thr7",
       "name": "S2 long/short |dev|>7%",
       "n_years": 8.79,
-      "total_return_pct": 245.26,
-      "CAGR_pct": 15.14,
+      "total_return_pct": 246.27,
+      "CAGR_pct": 15.18,
       "vol_ann_pct": 19.13,
-      "sharpe": 0.824,
+      "sharpe": 0.826,
       "max_drawdown_pct": -27.48,
-      "final_equity": 4.928
+      "final_equity": 4.942
     },
     {
       "strategy": "S2_ls_thr10",
       "name": "S2 long/short |dev|>10%",
       "n_years": 8.79,
-      "total_return_pct": 246.98,
-      "CAGR_pct": 15.21,
+      "total_return_pct": 248.0,
+      "CAGR_pct": 15.25,
       "vol_ann_pct": 17.61,
-      "sharpe": 0.883,
+      "sharpe": 0.885,
       "max_drawdown_pct": -23.79,
-      "final_equity": 4.952
+      "final_equity": 4.967
     },
     {
       "strategy": "S3_prop_sc5",
       "name": "S3 пропорц., scale=5%",
       "n_years": 8.79,
-      "total_return_pct": 219.93,
-      "CAGR_pct": 14.15,
+      "total_return_pct": 220.86,
+      "CAGR_pct": 14.19,
       "vol_ann_pct": 22.94,
-      "sharpe": 0.681,
+      "sharpe": 0.683,
       "max_drawdown_pct": -35.6,
-      "final_equity": 4.566
+      "final_equity": 4.58
     },
     {
       "strategy": "S3_prop_sc10",
       "name": "S3 пропорц., scale=10%",
       "n_years": 8.79,
-      "total_return_pct": 224.94,
-      "CAGR_pct": 14.35,
-      "vol_ann_pct": 19.89,
-      "sharpe": 0.765,
+      "total_return_pct": 225.89,
+      "CAGR_pct": 14.39,
+      "vol_ann_pct": 19.9,
+      "sharpe": 0.767,
       "max_drawdown_pct": -30.83,
-      "final_equity": 4.638
+      "final_equity": 4.651
     },
     {
       "strategy": "S3_prop_sc15",
       "name": "S3 пропорц., scale=15%",
       "n_years": 8.79,
-      "total_return_pct": 238.32,
-      "CAGR_pct": 14.88,
+      "total_return_pct": 239.07,
+      "CAGR_pct": 14.9,
       "vol_ann_pct": 17.75,
-      "sharpe": 0.861,
+      "sharpe": 0.862,
       "max_drawdown_pct": -24.51,
-      "final_equity": 4.829
+      "final_equity": 4.839
     },
     {
       "strategy": "S4_long_thr3_rate_filter",
@@ -147,12 +147,12 @@
       "strategy": "BH_buy_hold",
       "name": "Buy & Hold IMOEX",
       "n_years": 8.79,
-      "total_return_pct": -6.69,
-      "CAGR_pct": -0.78,
+      "total_return_pct": -6.41,
+      "CAGR_pct": -0.75,
       "vol_ann_pct": 25.26,
-      "sharpe": 0.106,
+      "sharpe": 0.107,
       "max_drawdown_pct": -55.29,
-      "final_equity": 1.68
+      "final_equity": 1.684
     },
     {
       "strategy": "RF_ofz",
@@ -170,9 +170,9 @@
   "tx_cost_pct_roundtrip": 0.1,
   "dev_stats_active": {
     "n_days": 2236,
-    "mean_pct": 9.37414738971424,
+    "mean_pct": 9.374262616865616,
     "median_pct": 9.102366786944117,
-    "std_pct": 14.460097717609468,
+    "std_pct": 14.45994055808669,
     "min_pct": -26.116929622555784,
     "max_pct": 53.10656943219077,
     "pct_days_abs_gt_5": 74.0608228980322,
