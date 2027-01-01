@@ -59,12 +59,12 @@
       "strategy": "S2_ls_thr3",
       "name": "S2 long/short |dev|>3%",
       "n_years": 8.81,
-      "total_return_pct": 219.19,
-      "CAGR_pct": 14.08,
+      "total_return_pct": 222.6,
+      "CAGR_pct": 14.22,
       "vol_ann_pct": 23.63,
-      "sharpe": 0.664,
+      "sharpe": 0.669,
       "max_drawdown_pct": -36.27,
-      "final_equity": 4.556
+      "final_equity": 4.604
     },
     {
       "strategy": "S2_ls_thr5",
@@ -103,18 +103,18 @@
       "strategy": "S3_prop_sc5",
       "name": "S3 пропорц., scale=5%",
       "n_years": 8.81,
-      "total_return_pct": 223.49,
-      "CAGR_pct": 14.25,
+      "total_return_pct": 223.52,
+      "CAGR_pct": 14.26,
       "vol_ann_pct": 22.93,
       "sharpe": 0.685,
       "max_drawdown_pct": -35.6,
-      "final_equity": 4.617
+      "final_equity": 4.618
     },
     {
       "strategy": "S3_prop_sc10",
       "name": "S3 пропорц., scale=10%",
       "n_years": 8.81,
-      "total_return_pct": 230.69,
+      "total_return_pct": 230.7,
       "CAGR_pct": 14.54,
       "vol_ann_pct": 19.88,
       "sharpe": 0.773,
@@ -170,11 +170,11 @@
   "tx_cost_pct_roundtrip": 0.1,
   "dev_stats_active": {
     "n_days": 2244,
-    "mean_pct": 9.316016100673309,
-    "median_pct": 9.004250450192231,
-    "std_pct": 14.467100625353812,
-    "min_pct": -26.116929622555784,
-    "max_pct": 53.10656943219077,
+    "mean_pct": 9.31619797519653,
+    "median_pct": 9.003764934064574,
+    "std_pct": 14.467042941966737,
+    "min_pct": -26.116239488292724,
+    "max_pct": 53.10641297131611,
     "pct_days_abs_gt_5": 74.15329768270945,
     "pct_days_abs_gt_10": 56.63992869875223
   }
